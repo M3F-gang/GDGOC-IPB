@@ -1,0 +1,272 @@
+html.tb-ocean-active {
+  font-size: 16px;
+}
+
+@layer base {
+  .tb-ocean h1,
+  .tb-ocean h2,
+  .tb-ocean h3 {
+    margin: 0;
+    max-width: none;
+    font-size: inherit;
+    line-height: inherit;
+    font-weight: inherit;
+    letter-spacing: inherit;
+  }
+
+  .tb-ocean a:hover,
+  .tb-ocean summary:hover {
+    color: inherit;
+  }
+}
+
+.tb-ocean {
+  font-family: 'Plus Jakarta Sans', 'Manrope Variable', system-ui, -apple-system, sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #0b2545;
+  background-color: #f0f7fa;
+  overflow-x: clip;
+}
+
+.tb-ocean .tb-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-ocean button:not(:disabled),
+.tb-ocean a[href],
+.tb-ocean summary,
+.tb-ocean label[for] {
+  cursor: pointer;
+}
+
+.tb-ocean button:disabled {
+  cursor: not-allowed;
+}
+
+.tb-ocean :focus-visible {
+  outline: 2px solid #0096b4;
+  outline-offset: 3px;
+}
+
+.tb-ocean .tb-on-dark :focus-visible {
+  outline-color: #4fd1e5;
+}
+
+/* Caustic shimmer + film grain */
+.tb-caustics {
+  position: absolute;
+  inset: -20%;
+  background-repeat: no-repeat;
+  background-size: 62% 62%, 48% 48%, 72% 72%;
+  animation: tbCausticDrift 16s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.tb-caustics-light {
+  background-image:
+    radial-gradient(closest-side, rgba(0, 150, 180, 0.14), transparent),
+    radial-gradient(closest-side, rgba(14, 165, 164, 0.1), transparent),
+    radial-gradient(closest-side, rgba(255, 255, 255, 0.75), transparent);
+  background-position: 12% 18%, 80% 28%, 46% 88%;
+}
+
+.tb-caustics-dark {
+  background-image:
+    radial-gradient(closest-side, rgba(79, 209, 229, 0.11), transparent),
+    radial-gradient(closest-side, rgba(14, 165, 164, 0.09), transparent),
+    radial-gradient(closest-side, rgba(29, 78, 137, 0.35), transparent);
+  background-position: 14% 22%, 82% 34%, 48% 90%;
+}
+
+.tb-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Pulse dot, sonar ring, water-flow progress */
+.tb-ping {
+  animation: tbPing 2.6s ease-out infinite;
+}
+
+.tb-sonar {
+  position: relative;
+}
+
+.tb-sonar::before,
+.tb-sonar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1.5px solid rgba(79, 209, 229, 0.55);
+  animation: tbSonar 3s ease-out infinite;
+  pointer-events: none;
+}
+
+.tb-sonar::after {
+  animation-delay: 1.5s;
+}
+
+.tb-flow {
+  background-image: linear-gradient(90deg, #134074, #0096b4, #4fd1e5, #0096b4, #134074);
+  background-size: 220% 100%;
+  animation: tbFlow 7s linear infinite;
+}
+
+/* Continuous rolling ocean wave layers */
+.tb-wave-roll-back {
+  animation: tbWaveRollRight 18s linear infinite;
+  will-change: transform;
+}
+
+.tb-wave-roll-mid {
+  animation: tbWaveRollLeft 12s linear infinite;
+  will-change: transform;
+}
+
+.tb-wave-roll-front {
+  animation: tbWaveRollRight 9s linear infinite;
+  will-change: transform;
+}
+
+.tb-wave-bob {
+  animation: tbWaveBob 5.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Spotlight border for bento cards */
+.tb-spotlight {
+  position: relative;
+  border-radius: 24px;
+  background: #ffffff;
+  border: 1px solid #d2e6ee;
+  transition: box-shadow 0.3s ease;
+}
+
+.tb-spotlight::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    260px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(0, 150, 180, 0.8),
+    transparent 62%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+.tb-spotlight:hover::before,
+.tb-spotlight:focus-within::before {
+  opacity: 1;
+}
+
+.tb-spotlight:hover {
+  box-shadow: 0 22px 44px -28px rgba(7, 30, 61, 0.4);
+}
+
+[data-ambient='paused'] .tb-caustics,
+[data-ambient='paused'] .tb-flow,
+[data-ambient='paused'] .tb-ping,
+[data-ambient='paused'] .tb-wave-roll-back,
+[data-ambient='paused'] .tb-wave-roll-mid,
+[data-ambient='paused'] .tb-wave-roll-front,
+[data-ambient='paused'] .tb-wave-bob,
+[data-ambient='paused'] .tb-sonar::before,
+[data-ambient='paused'] .tb-sonar::after {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-caustics,
+  .tb-flow,
+  .tb-ping,
+  .tb-wave-roll-back,
+  .tb-wave-roll-mid,
+  .tb-wave-roll-front,
+  .tb-wave-bob,
+  .tb-sonar::before,
+  .tb-sonar::after {
+    animation: none;
+  }
+
+  .tb-sonar::before,
+  .tb-sonar::after {
+    opacity: 0;
+  }
+}
+
+@keyframes tbCausticDrift {
+  from {
+    transform: translate3d(-3%, -2%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(3.5%, 2.5%, 0) scale(1.08);
+  }
+}
+
+@keyframes tbWaveRollLeft {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes tbWaveRollRight {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tbWaveBob {
+  0%,
+  100% {
+    transform: translate3d(0, 2px, 0);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+@keyframes tbPing {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+@keyframes tbSonar {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+@keyframes tbFlow {
+  from {
+    background-position: 0% 0%;
+  }
+  to {
+    background-position: 220% 0%;
+  }
+}
