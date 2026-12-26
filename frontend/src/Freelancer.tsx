@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { currentProfile, logout } from './accounts'
+import { useAccountAction, useProfile } from './accounts'
 import './Freelancer.css'
 
 type Section = 'proyek' | 'cari' | 'chat' | 'pendapatan'
@@ -123,7 +123,8 @@ function formatRp(n: number) {
 }
 
 export default function Freelancer() {
-  const account = currentProfile()
+  const { data: account } = useProfile()
+  const accountAction = useAccountAction()
   const [section, setSection] = useState<Section>('proyek')
   const [editingProfile, setEditingProfile] = useState(false)
   const [flProfile, setFlProfile] = useState<FreelancerProfile>({
@@ -223,7 +224,7 @@ export default function Freelancer() {
       </nav>
 
       <div className="fl-side-foot">
-        {account ? <button onClick={logout}>Keluar</button> : <a href="/login">Masuk Akun</a>}
+        {account ? <button onClick={() => accountAction.mutate({ type: 'logout' })}>Keluar</button> : <a href="/login">Masuk Akun</a>}
       </div>
     </aside>
 
