@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { FileCheck2, RotateCcw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import {
   answerFromProgressNotes,
@@ -9,10 +10,11 @@ import {
 } from './data'
 import CandidateFinderTab from './components/CandidateFinderTab'
 import ChatOfferTab from './components/ChatOfferTab'
+import CustomerProfileTab from './components/CustomerProfileTab'
 import NewProjectTab from './components/NewProjectTab'
 import ObserverPageTab from './components/ObserverPageTab'
 import ProjectApprovalTab from './components/ProjectApprovalTab'
-import type { CustomerProjectState, CustomerTab } from './types'
+import type { CustomerProfile, CustomerProjectState, CustomerTab } from './types'
 import './customer.css'
 
 const STORAGE_KEY = 'trustbridge-customer-demo-v1'
@@ -43,13 +45,26 @@ const NAV_ITEMS: { id: CustomerTab; label: string; subtitle: string }[] = [
     label: 'Buat Proyek',
     subtitle: 'Susun ruang lingkup awal, anggaran, dan batas revisi sebelum deal.',
   },
+  {
+    id: 'profil',
+    label: 'Profil Saya',
+    subtitle: 'Kelola informasi kontak dan preferensi proyek Anda.',
+  },
 ]
 
 function loadInitialState(): CustomerProjectState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return INITIAL_CUSTOMER_STATE
-    return JSON.parse(raw) as CustomerProjectState
+    const parsed = JSON.parse(raw) as Partial<CustomerProjectState>
+    return {
+      ...INITIAL_CUSTOMER_STATE,
+      ...parsed,
+      profile: {
+        ...INITIAL_CUSTOMER_STATE.profile,
+        ...(parsed.profile ?? {}),
+      },
+    }
   } catch {
     return INITIAL_CUSTOMER_STATE
   }
@@ -300,6 +315,10 @@ export default function CustomerPage() {
     }))
   }
 
+  function handleSaveProfile(profile: CustomerProfile) {
+    setProject((prev) => ({ ...prev, profile }))
+  }
+
   function handleResetDemo() {
     window.localStorage.removeItem(STORAGE_KEY)
     setProject(INITIAL_CUSTOMER_STATE)
@@ -314,13 +333,6 @@ export default function CustomerPage() {
           <Link to="/" className="tbc-brand">
             trust<span>bridge</span>
           </Link>
-          <span className="tbc-role-label">Pelanggan</span>
-        </div>
-
-        <div className="tbc-project-card">
-          <span className="tbc-project-code">{project.id} · {project.agreementVersion}</span>
-          <span className="tbc-project-name">{project.title}</span>
-          <span className="tbc-project-meta">Tenggat {project.deadline}</span>
         </div>
 
         <nav className="tbc-nav" aria-label="Bagian pelanggan">
@@ -366,24 +378,26 @@ export default function CustomerPage() {
             <p>{currentNav.subtitle}</p>
           </div>
           <div className="tbc-metrics" aria-label="Ringkasan nilai proyek">
-            <div className="tbc-metric-item">
-              <span>Kesepakatan ({project.agreementVersion})</span>
-              <strong>{formatRupiah(totalApprovedValue)}</strong>
+            <div className="tbc-metric-chip">
+              <span className="tbc-metric-icon" aria-hidden="true">
+                <FileCheck2 size={15} strokeWidth={2.2} />
+              </span>
+              <div className="tbc-metric-copy">
+                <span className="tbc-metric-label">Kesepakatan {project.agreementVersion}</span>
+                <strong>{formatRupiah(totalApprovedValue)}</strong>
+              </div>
             </div>
-            <div className="tbc-metric-item">
-              <span>Sisa revisi</span>
-              <strong>{remainingRevisions} dari {project.revisionQuota}</strong>
-            </div>
-            <div className="tbc-metric-item">
-              <span>Escrow simulasi</span>
-              <strong>Rp0 nyata</strong>
+            <div className="tbc-metric-chip">
+              <span className="tbc-metric-icon" aria-hidden="true">
+                <RotateCcw size={15} strokeWidth={2.2} />
+              </span>
+              <div className="tbc-metric-copy">
+                <span className="tbc-metric-label">Sisa revisi</span>
+                <strong>{remainingRevisions}/{project.revisionQuota}</strong>
+              </div>
             </div>
           </div>
         </header>
-
-        <p className="tbc-sim-strip">
-          Prototipe frontend khusus pelanggan: seluruh chat, profil kandidat, dan pencatatan dana bersifat simulasi.
-        </p>
 
         <main className="tbc-content">
           {activeTab === 'chat' && (
@@ -420,6 +434,10 @@ export default function CustomerPage() {
 
           {activeTab === 'buat' && (
             <NewProjectTab onCreateDraftProject={handleCreateDraftProject} />
+          )}
+
+          {activeTab === 'profil' && (
+            <CustomerProfileTab project={project} onSaveProfile={handleSaveProfile} />
           )}
         </main>
       </div>

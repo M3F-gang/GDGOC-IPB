@@ -4,6 +4,7 @@ export type CustomerTab =
   | 'pengamat'
   | 'kandidat'
   | 'buat'
+  | 'profil'
 
 export type MilestoneStatus =
   | 'Menunggu pendanaan'
@@ -93,6 +94,16 @@ export type CandidateProfile = {
   invited: boolean
 }
 
+export type CustomerProfile = {
+  displayName: string
+  companyName: string
+  email: string
+  phone: string
+  city: string
+  preferredBudget: string
+  notes: string
+}
+
 export type CustomerProjectState = {
   id: string
   title: string
@@ -114,4 +125,5 @@ export type CustomerProjectState = {
   progressUpdates: ProgressUpdate[]
   observerHistory: ObserverAnswer[]
   candidates: CandidateProfile[]
+  profile: CustomerProfile
 }

@@ -42,44 +42,6 @@
   color: #0b5b98;
 }
 
-.tbc-role-label {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #08497b;
-  background: #e0f2fe;
-  padding: 3px 8px;
-  border-radius: 4px;
-}
-
-.tbc-project-card {
-  background: #f6f8fa;
-  border-top: 2px solid #0b5b98;
-  padding: 12px;
-  display: grid;
-  gap: 4px;
-}
-
-.tbc-project-code {
-  font-size: 11px;
-  font-weight: 700;
-  color: #475569;
-  letter-spacing: 0.03em;
-}
-
-.tbc-project-name {
-  font-size: 13px;
-  font-weight: 800;
-  color: #111827;
-  line-height: 1.35;
-}
-
-.tbc-project-meta {
-  font-size: 12px;
-  color: #475569;
-}
-
 .tbc-nav {
   display: grid;
   gap: 4px;
@@ -201,40 +163,47 @@
 .tbc-metrics {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
-.tbc-metric-item {
+.tbc-metric-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+}
+
+.tbc-metric-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  background: #e0f2fe;
+  color: #0b5b98;
   display: grid;
-  gap: 1px;
-  padding-left: 16px;
-  border-left: 1px solid #e2e8f0;
+  place-items: center;
+  flex-shrink: 0;
 }
 
-.tbc-metric-item:first-child {
-  padding-left: 0;
-  border-left: none;
+.tbc-metric-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
 }
 
-.tbc-metric-item span {
+.tbc-metric-label {
   font-size: 11px;
   font-weight: 700;
   color: #475569;
 }
 
-.tbc-metric-item strong {
-  font-size: 15px;
+.tbc-metric-copy strong {
+  font-size: 14px;
   font-weight: 800;
   color: #0f172a;
-}
-
-.tbc-sim-strip {
-  background: #08497b;
-  color: #f0f9ff;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 6px 32px;
 }
 
 .tbc-content {
@@ -737,6 +706,46 @@
   color: #475569;
 }
 
+.tbc-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 14px;
+}
+
+.tbc-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  background: #0b5b98;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.tbc-profile-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tbc-profile-copy strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.tbc-profile-copy span {
+  font-size: 12.5px;
+  color: #475569;
+  word-break: break-word;
+}
+
 .tbc-mobile-meta {
   display: none;
 }
@@ -755,7 +764,6 @@
     gap: 12px;
   }
 
-  .tbc-project-card,
   .tbc-rail-footer {
     display: none;
   }
@@ -791,7 +799,6 @@
   }
 
   .tbc-topbar,
-  .tbc-sim-strip,
   .tbc-content {
     padding-inline: 18px;
   }
@@ -813,12 +820,7 @@
   }
 
   .tbc-metrics {
-    gap: 16px;
-  }
-
-  .tbc-metric-item {
-    padding-left: 0;
-    border-left: none;
+    gap: 8px;
   }
 
   .tbc-surface-pad,

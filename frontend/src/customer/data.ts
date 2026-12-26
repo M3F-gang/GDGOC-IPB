@@ -318,4 +318,13 @@ export const INITIAL_CUSTOMER_STATE: CustomerProjectState = {
       invited: false,
     },
   ],
+  profile: {
+    displayName: 'Pelanggan Demo',
+    companyName: '',
+    email: 'pelanggan@contoh-simulasi.local',
+    phone: '',
+    city: 'Malang',
+    preferredBudget: 'Rp1.500.000 - Rp3.000.000',
+    notes: 'Mencari pengembangan website profil yang jelas sejak kesepakatan awal.',
+  },
 }
