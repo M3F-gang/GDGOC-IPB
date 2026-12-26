@@ -1,0 +1,103 @@
+﻿.wrap { width: min(87.5%, 70rem); margin-inline: auto }
+.flex, .row, .total, .links { display: flex; align-items: center; justify-content: space-between; gap: 1rem }
+.strip, footer { background: var(--ink); color: white }
+.strip { font-size: .82rem; padding: .47rem 0; font-weight: 550 }
+nav.flex, .links { gap: 1.75rem }
+nav { padding-block: 1rem }
+nav .account { padding: .5rem 1.12rem; max-width: 12rem; overflow: hidden; text-overflow: ellipsis }
+.logo { font-size: 1.5rem; font-weight: 800; margin-right: auto }
+.logo span, .label { color: #0364a8 }
+.notice { background: var(--sky); color: #07548d; text-align: center; padding: .57rem 1rem; font-weight: 700; font-size: .875rem }
+
+.blue { background: var(--blue); color: white }
+.hero { background: linear-gradient(var(--blue) calc(100% - 4.1rem), white 0) }
+.intro { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3rem; padding-block: 4rem; align-items: center }
+h1 { font-size: 4.25rem; line-height: 1.05; letter-spacing: -.035em }
+h1 span { display: block }
+.copy p { font-size: 1.125rem; margin: 1.5rem 0 0; color: var(--sky); max-width: 32rem; font-weight: 500 }
+.offer { color: var(--ink); padding: 1.5rem; border-radius: .875rem; background: white; border-bottom: .55rem solid #f59e0b }
+blockquote { background: var(--grey); border-radius: .65rem; padding: .875rem }
+.row { border-bottom: 1px solid var(--line); font-size: .875rem; padding-block: .59rem }
+.row b { color: #0f766e }
+.row .extra { color: #a75006 }
+.total { padding-top: .9rem }
+.total strong, .stats strong { display: block; font-size: 1.75rem; line-height: 1.3; font-weight: 800 }
+.total small, article p, details p, form p { color: #556173 }
+.stats {
+  width: min(83.75%, 67rem);
+  margin: auto;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: var(--deep);
+  border-radius: .5rem;
+  padding: 1.45rem 1rem;
+  text-align: center;
+  font-weight: 500;
+}
+.stats strong { font-size: 2rem }
+
+.block { padding-block: 4.5rem }
+.block:not(.blue) h2, .block:not(.blue) .label, footer { text-align: center }
+.label { font-size: .82rem; font-weight: 800; text-transform: uppercase; letter-spacing: .15em; margin-bottom: .75rem }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem 1.5rem; margin-top: 3rem }
+article { border-bottom: 1px solid var(--line); padding-bottom: 1.5rem }
+.badge { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: .65rem; font-weight: 800; color: #0364a8; background: var(--sky) }
+article h3 { margin: .7rem 0 .35rem }
+.blue .label { color: #ffcf52 }
+.blue h2 { margin: 0 }
+.blue .cards { grid-template-columns: repeat(4, 1fr); margin-top: 2.4rem }
+.blue article { background: var(--deep); border: none; border-radius: .55rem; padding: 1.75rem }
+.blue article p { color: var(--sky) }
+.grey { background: var(--grey) }
+#faq { max-width: 47.5rem }
+#faq h2 { margin-bottom: 2.75rem }
+details { border-bottom: 1px solid var(--line) }
+summary { font-weight: 700; padding: 1rem 0 }
+details p { padding: 0 0 1rem 1rem }
+footer { padding: 3.5rem 6% }
+footer h2 { margin-bottom: 1.5rem }
+footer p { color: #d1d5db; font-size: .83rem }
+
+form { display: grid; gap: 1rem; margin-top: .75rem; font-size: .92rem }
+label { font-weight: 700 }
+input { display: block; width: 100%; padding: .5rem; border: 1px solid #9ca3af; border-radius: .35rem; margin-top: .3rem; font-weight: 450; font-size: 1rem }
+
+@media (max-width: 1120px) {
+  h1 { font-size: 5.35vw }
+  .intro { gap: 2rem; align-items: center }
+  .offer { padding: 1rem }
+  .blue article { padding: 1.2rem }
+  .blue .cards { gap: 1rem }
+  .stats { font-size: .9rem }
+}
+@media (max-width: 900px) {
+  .intro { grid-template-columns: 1fr; max-width: 38rem; padding-block: 3rem }
+  h1 { font-size: min(11.8vw, 4.25rem) }
+  h2 { font-size: 2.15rem }
+  .stats, .blue .cards { grid-template-columns: repeat(2, 1fr); row-gap: 1.4rem }
+  .stats { width: 87.5%; max-width: 38rem }
+  .block { padding-block: 3.5rem }
+  .cards { gap: 1.5rem 1rem }
+}
+@media (max-width: 640px) {
+  .strip { font-size: .68rem }
+  .strip .flex { gap: .5rem }
+  .strip span:last-child { text-align: right }
+  nav.flex { flex-wrap: wrap; gap: .75rem }
+  .links { order: 3; width: 100%; justify-content: space-around; gap: .5rem }
+  nav .account { max-width: 39% }
+  .notice { font-size: .79rem }
+  .intro { padding-block: 2.25rem }
+  .copy p { font-size: 1.05rem }
+  .offer { font-size: .9rem }
+  .row, .total { font-size: .8rem; gap: .5rem }
+  .total small { text-align: right; font-size: .78rem }
+  .total strong { font-size: 1.35rem }
+  .stats { padding-inline: .45rem; font-size: .8rem }
+  .stats strong { font-size: 1.65rem }
+  .cards, .blue .cards { grid-template-columns: 1fr; margin-top: 2rem }
+  h2 { font-size: 1.95rem }
+  .block { padding-block: 3rem }
+  #faq h2 { margin-bottom: 1.5rem }
+}
+
