@@ -1,0 +1,166 @@
+.fl-layout {
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  background: #f4f7fb;
+  color: var(--ink);
+}
+.fl-sidebar {
+  background: var(--blue);
+  color: white;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.fl-side-top { display: flex; align-items: center; justify-content: space-between }
+.fl-side-top .label { color: #ffcf52; margin: 0 }
+.fl-role-tag { font-size: .75rem; background: rgba(255,255,255,.18); padding: .2rem .55rem; border-radius: 999px }
+
+.fl-profile-box {
+  background: rgba(255,255,255,.1);
+  padding: .9rem;
+  border-radius: .65rem;
+  display: grid;
+  gap: .3rem;
+}
+.fl-profile-box small { opacity: .88; font-size: .82rem }
+.fl-edit-btn {
+  margin-top: .4rem;
+  background: rgba(255,255,255,.2);
+  color: white;
+  padding: .35rem .6rem;
+  font-size: .8rem;
+  border-radius: .4rem;
+}
+.fl-profile-form { display: grid; gap: .5rem }
+.fl-profile-form label { font-size: .78rem; display: grid; gap: .2rem }
+.fl-profile-form input { padding: .35rem .5rem; font-size: .85rem }
+
+.fl-nav { display: grid; gap: .4rem }
+.fl-nav button {
+  text-align: left;
+  background: transparent;
+  color: rgba(255,255,255,.85);
+  padding: .6rem .75rem;
+  border-radius: .45rem;
+  font-weight: 500;
+}
+.fl-nav button.active { background: #f59e0b; color: var(--ink); font-weight: 600 }
+.fl-side-foot { margin-top: auto }
+.fl-side-foot button, .fl-side-foot a {
+  display: block;
+  width: 100%;
+  text-align: center;
+  background: rgba(255,255,255,.15);
+  color: white;
+  padding: .55rem;
+  border-radius: .45rem;
+  text-decoration: none;
+  font-size: .88rem;
+}
+
+.fl-content { padding: 1.5rem 4%; display: grid; gap: 1rem; align-content: start }
+.fl-project-tabs { display: flex; gap: .5rem; flex-wrap: wrap }
+.fl-project-tabs button {
+  background: white;
+  color: #556173;
+  border: 1px solid #cbd5e1;
+  padding: .5rem .85rem;
+  border-radius: .5rem;
+  font-size: .88rem;
+}
+.fl-project-tabs button.active { background: var(--blue); color: white; border-color: var(--blue) }
+
+.fl-card {
+  background: white;
+  padding: 1.35rem;
+  border-radius: .8rem;
+  box-shadow: 0 2px 8px rgba(15,23,42,.05);
+  display: grid;
+  gap: .9rem;
+}
+.fl-card h1, .fl-card h2 { font-size: 1.25rem; margin: 0 }
+.fl-meta { font-size: .92rem; color: #556173 }
+.fl-list { display: grid; gap: .75rem }
+.fl-item { border: 1px solid #e2e8f0; padding: .9rem; border-radius: .6rem; display: grid; gap: .5rem }
+.fl-item-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap }
+.fl-pill { font-size: .78rem; background: #e2e8f0; padding: .2rem .55rem; border-radius: 999px; font-weight: 600 }
+.fl-inline-form { display: flex; gap: .5rem; flex-wrap: wrap }
+.fl-inline-form input { flex: 1; min-width: 180px; padding: .5rem .7rem }
+
+.fl-chat-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap }
+.fl-chat-head select { padding: .4rem .6rem; border-radius: .4rem; border: 1px solid #cbd5e1 }
+.fl-chat-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: .6rem;
+  padding: 1rem;
+  display: grid;
+  gap: .75rem;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.fl-msg { max-width: 80%; padding: .7rem .9rem; border-radius: .65rem; display: grid; gap: .3rem }
+.fl-msg.klien { background: white; border: 1px solid #cbd5e1; justify-self: start }
+.fl-msg.freelancer { background: var(--blue); color: white; justify-self: end }
+.fl-msg p { margin: 0; font-size: .92rem }
+.fl-msg-foot { display: flex; justify-content: space-between; align-items: center; gap: .75rem }
+.fl-analyze-btn { background: #fef3c7; color: #92400e; font-size: .75rem; padding: .2rem .5rem; border-radius: .35rem; font-weight: 600 }
+
+.fl-ai-box {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  padding: .9rem;
+  border-radius: .6rem;
+  display: grid;
+  gap: .4rem;
+  font-size: .9rem;
+}
+.fl-ai-box ul { margin: .25rem 0; padding-left: 1.2rem }
+
+.fl-earn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem }
+.fl-earn-box { border: 1px solid #e2e8f0; padding: 1rem; border-radius: .6rem }
+.fl-earn-box span { display: block; font-size: .85rem; color: #556173 }
+.fl-earn-box strong { font-size: 1.35rem; color: var(--blue) }
+
+.fl-progress-wrap { display: grid; gap: .35rem }
+.fl-progress-bar { height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden }
+.fl-progress-fill { height: 100%; background: #16a34a; transition: width .25s ease }
+
+.fl-filter-row { display: flex; gap: .4rem; flex-wrap: wrap }
+.fl-filter-row button {
+  background: white;
+  color: #556173;
+  border: 1px solid #cbd5e1;
+  padding: .4rem .75rem;
+  border-radius: 999px;
+  font-size: .82rem;
+}
+.fl-filter-row button.active { background: var(--blue); color: white; border-color: var(--blue) }
+
+.fl-open-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem }
+.fl-open-card {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: .8rem;
+  padding: 1.15rem;
+  display: grid;
+  gap: .6rem;
+  align-content: start;
+}
+.fl-cat-badge {
+  justify-self: start;
+  font-size: .75rem;
+  font-weight: 600;
+  background: #dbeafe;
+  color: #1e40af;
+  padding: .2rem .55rem;
+  border-radius: 999px;
+}
+.fl-open-card h3 { font-size: 1.05rem; margin: 0 }
+.fl-open-card p { font-size: .88rem; color: #556173; margin: 0 }
+
+@media (max-width: 720px) {
+  .fl-layout { grid-template-columns: 1fr }
+}

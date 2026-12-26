@@ -1,0 +1,256 @@
+import { useState, type FormEvent } from 'react'
+import { formatRupiah } from '../data'
+import type { CustomerProjectState, MilestoneStatus } from '../types'
+
+type Props = {
+  project: CustomerProjectState
+  onFundMilestone: (milestoneId: string) => void
+  onApproveMilestone: (milestoneId: string) => void
+  onRequestRevision: (milestoneId: string, note: string) => void
+  onRaiseDispute: (milestoneId: string, reason: string) => void
+}
+
+function statusClass(status: MilestoneStatus): string {
+  if (status === 'Disetujui') return 'tbc-status tbc-status-ok'
+  if (status === 'Sengketa terbuka') return 'tbc-status tbc-status-danger'
+  if (status === 'Menunggu tinjauan' || status === 'Perlu revisi') return 'tbc-status tbc-status-warn'
+  return 'tbc-status tbc-status-info'
+}
+
+export default function ProjectApprovalTab({
+  project,
+  onFundMilestone,
+  onApproveMilestone,
+  onRequestRevision,
+  onRaiseDispute,
+}: Props) {
+  const [activeAction, setActiveAction] = useState<{
+    milestoneId: string
+    kind: 'revisi' | 'sengketa'
+  } | null>(null)
+  const [reasonText, setReasonText] = useState('')
+  const [errorMsg, setErrorMsg] = useState('')
+  const [feedback, setFeedback] = useState('')
+
+  const remainingRevisions = Math.max(0, project.revisionQuota - project.revisionsUsed)
+
+  function handleSubmitAction(event: FormEvent) {
+    event.preventDefault()
+    if (!activeAction) return
+    const clean = reasonText.trim()
+    if (!clean) {
+      setErrorMsg('Tuliskan alasan atau poin yang perlu diperbaiki terlebih dahulu.')
+      return
+    }
+    if (activeAction.kind === 'revisi') {
+      onRequestRevision(activeAction.milestoneId, clean)
+      setFeedback('Permintaan revisi dikirim dan tercatat pada riwayat proyek.')
+    } else {
+      onRaiseDispute(activeAction.milestoneId, clean)
+      setFeedback('Perbedaan pendapat dicatat beserta bukti. Menunggu peninjauan manusia.')
+    }
+    setActiveAction(null)
+    setReasonText('')
+    setErrorMsg('')
+  }
+
+  return (
+    <div className="grid gap-4">
+      {feedback && <p role="status" className="tbc-notice-ok">{feedback}</p>}
+
+      <div className="tbc-split">
+        <section className="tbc-ledger" aria-labelledby="milestone-heading">
+          <div className="tbc-surface-head">
+            <div>
+              <h2 id="milestone-heading">Daftar milestone</h2>
+              <p>Dana simulasi hanya dilepas setelah Anda menyetujui bukti hasil kerja.</p>
+            </div>
+          </div>
+
+          <div>
+            {project.milestones.map((m) => (
+              <article className="tbc-row-divider" key={m.id}>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="m-0 text-[14.5px] font-extrabold text-[#0f172a]">{m.title}</h3>
+                    <p className="m-0 text-[12px] text-[#475569]">Tenggat: {m.dueDate}</p>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <span className={statusClass(m.status)}>{m.status}</span>
+                    <strong className="text-[14.5px] font-extrabold text-[#0f172a]">
+                      {formatRupiah(m.amount)}
+                    </strong>
+                  </div>
+                </div>
+
+                <dl className="m-0 grid gap-1 text-[13px] text-[#334155]">
+                  <div>
+                    <dt className="inline font-bold text-[#0f172a]">Hasil: </dt>
+                    <dd className="m-0 inline">{m.deliverable}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline font-bold text-[#0f172a]">Kriteria: </dt>
+                    <dd className="m-0 inline">{m.criteria}</dd>
+                  </div>
+                </dl>
+
+                {(m.evidenceUrl || m.evidenceNote) && (
+                  <div className="rounded bg-[#f6f8fa] px-3.5 py-2.5 text-[12.5px] text-[#334155] grid gap-1">
+                    {m.evidenceUrl && (
+                      <p className="m-0 break-all">
+                        <strong className="text-[#0f172a]">Bukti:</strong>{' '}
+                        <span className="text-[#0b5b98]">{m.evidenceUrl}</span>
+                      </p>
+                    )}
+                    {m.evidenceNote && (
+                      <p className="m-0"><strong className="text-[#0f172a]">Catatan:</strong> {m.evidenceNote}</p>
+                    )}
+                  </div>
+                )}
+
+                {m.clientFeedback && (
+                  <div className="tbc-notice-warn">
+                    Catatan Anda sebelumnya: {m.clientFeedback}
+                  </div>
+                )}
+
+                {m.status === 'Menunggu pendanaan' && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      className="tbc-btn tbc-btn-primary"
+                      onClick={() => {
+                        onFundMilestone(m.id)
+                        setFeedback(`Pendanaan simulasi ${formatRupiah(m.amount)} dicatat untuk ${m.title}.`)
+                      }}
+                    >
+                      Danai (simulasi)
+                    </button>
+                  </div>
+                )}
+
+                {m.status === 'Menunggu tinjauan' && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      className="tbc-btn tbc-btn-primary"
+                      onClick={() => {
+                        onApproveMilestone(m.id)
+                        setFeedback(`${m.title} disetujui. Pelepasan dana simulasi ${formatRupiah(m.amount)} dicatat.`)
+                      }}
+                    >
+                      Setujui & lepas dana (simulasi)
+                    </button>
+                    <button
+                      type="button"
+                      className="tbc-btn tbc-btn-secondary"
+                      onClick={() => {
+                        setActiveAction({ milestoneId: m.id, kind: 'revisi' })
+                        setReasonText('')
+                        setErrorMsg('')
+                      }}
+                    >
+                      Minta revisi ({remainingRevisions} sisa)
+                    </button>
+                    <button
+                      type="button"
+                      className="tbc-btn tbc-btn-danger"
+                      onClick={() => {
+                        setActiveAction({ milestoneId: m.id, kind: 'sengketa' })
+                        setReasonText('')
+                        setErrorMsg('')
+                      }}
+                    >
+                      Ajukan perbedaan pendapat
+                    </button>
+                  </div>
+                )}
+
+                {activeAction?.milestoneId === m.id && (
+                  <form className="grid gap-2.5 border-t border-[#e2e8f0] pt-3" onSubmit={handleSubmitAction}>
+                    <label className="tbc-label">
+                      {activeAction.kind === 'revisi'
+                        ? 'Rincian revisi tampilan yang diminta'
+                        : 'Alasan perbedaan pendapat dan bukti rujukan'}
+                      <textarea
+                        className="tbc-textarea"
+                        value={reasonText}
+                        onChange={(e) => setReasonText(e.target.value)}
+                        placeholder={
+                          activeAction.kind === 'revisi'
+                            ? 'Contoh: Tingkatkan kontras warna tombol utama pada halaman Beranda.'
+                            : 'Jelaskan bagian hasil yang belum sesuai kriteria kesepakatan.'
+                        }
+                      />
+                    </label>
+                    {errorMsg && <p role="alert" className="tbc-notice-err">{errorMsg}</p>}
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="submit"
+                        className={activeAction.kind === 'sengketa' ? 'tbc-btn tbc-btn-danger' : 'tbc-btn tbc-btn-cobalt'}
+                      >
+                        {activeAction.kind === 'revisi' ? 'Kirim permintaan revisi' : 'Catat perbedaan pendapat'}
+                      </button>
+                      <button
+                        type="button"
+                        className="tbc-btn tbc-btn-secondary"
+                        onClick={() => {
+                          setActiveAction(null)
+                          setErrorMsg('')
+                        }}
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <div className="grid gap-5">
+          <section className="tbc-surface" aria-labelledby="clauses-heading">
+            <div className="tbc-surface-head">
+              <div>
+                <h2 id="clauses-heading">Klausul kesepakatan ({project.agreementVersion})</h2>
+                <p>Acuan bersama untuk membedakan revisi dari pekerjaan tambahan.</p>
+              </div>
+            </div>
+            <div>
+              {project.clauses.map((clause) => (
+                <div className="tbc-row-divider gap-1" key={clause.id}>
+                  <strong className="text-[13px] text-[#08497b]">
+                    {clause.code}: {clause.title}
+                  </strong>
+                  <p className="m-0 text-[13px] text-[#334155]">{clause.detail}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="tbc-surface" aria-labelledby="history-heading">
+            <div className="tbc-surface-head">
+              <div>
+                <h2 id="history-heading">Riwayat persetujuan</h2>
+                <p>Tidak ditimpa oleh perubahan versi berikutnya.</p>
+              </div>
+            </div>
+            <ol className="tbc-timeline">
+              {project.approvals.map((ev) => (
+                <li key={ev.id}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong className="text-[#0f172a]">{ev.actor}</strong>
+                    <span className="tbc-status tbc-status-muted">{ev.version}</span>
+                    <span className="text-[11.5px] text-[#475569]">{ev.timestamp}</span>
+                  </div>
+                  <span className="text-[#334155]">{ev.action}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
+      </div>
+    </div>
+  )
+}
