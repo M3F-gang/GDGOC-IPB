@@ -6,7 +6,14 @@
   padding: 1rem 3%;
 }
 
-.auth-header .label { color: #ffcf52; margin: 0 }
+.auth-header .label {
+  color: #ffcf52;
+  margin: 0;
+  font-size: .82rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .15em;
+}
 .auth-header button { padding: .55rem 1rem; font-size: .9rem; white-space: normal }
 
 .auth-panel {

@@ -1,10 +1,13 @@
 ﻿import { Bot, ChevronRight, FileCheck2, FilePlus2, History, MessageSquareText, ScanEye, Target, UserSearch, Wallet, type LucideIcon } from 'lucide-react'
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
-import { useLayoutEffect, useRef } from 'react'
+import { lazy, Suspense, useLayoutEffect, useRef } from 'react'
 import { animateLanding } from './motion'
 import Login from './Login'
+import { AdminErrorBoundary } from './components/admin/AdminErrorBoundary'
 import { useProfile } from './accounts'
 import './App.css'
+
+const AdminPage = lazy(() => import('./pages/AdminPage'))
 
 type Card = [string | LucideIcon, string, string]
 
@@ -70,6 +73,22 @@ export default function App() {
   return <Routes>
     <Route path="/" element={<Landing />} />
     <Route path="/login" element={<Login />} />
+    <Route
+      path="/admin"
+      element={
+        <AdminErrorBoundary>
+          <Suspense
+            fallback={
+              <div className="min-h-svh grid place-items-center bg-[#F0F7FA] text-[#0B2545] text-sm font-semibold">
+                Memuat Admin...
+              </div>
+            }
+          >
+            <AdminPage />
+          </Suspense>
+        </AdminErrorBoundary>
+      }
+    />
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes>
 }
@@ -83,12 +102,12 @@ function Landing() {
   }, [])
 
 
-  return <div ref={root} id="atas">
+  return <div ref={root} id="atas" className="tb-landing">
     <header>
       <div className="strip"><div className="wrap flex"><span>Prototipe Tech League 2026</span><span>Politeknik Negeri Malang</span></div></div>
       <nav className="wrap flex">
         <a className="logo" href="#atas">trust<span>bridge</span></a>
-        <div className="links"><a href="#fitur">Fitur</a><a href="#cara-kerja">Cara Kerja</a><a href="#faq">FAQ</a></div>
+        <div className="links"><a href="#fitur">Fitur</a><a href="#cara-kerja">Cara Kerja</a><a href="#faq">FAQ</a><Link to="/admin">Control Tower (Admin)</Link></div>
         <Link className="account" to="/login">{profile?.name || 'Masuk'}</Link>
       </nav>
       <p className="notice">Escrow simulasi: tidak ada dana nyata yang ditampung.</p>

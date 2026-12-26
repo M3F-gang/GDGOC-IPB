@@ -1,0 +1,132 @@
+/* Scoped Oceanic Fintech / Control Tower styles for /admin */
+
+html.tb-admin-active {
+  font-size: 16px;
+}
+
+@layer base {
+  .tb-admin h1,
+  .tb-admin h2,
+  .tb-admin h3 {
+    margin: 0;
+    max-width: none;
+  }
+}
+
+.tb-admin {
+  --ocean-canvas: #f0f7fa;
+  --ocean-surface: #ffffff;
+  --ocean-border: #d2e6ee;
+  --ocean-navy: #071e3d;
+  --ocean-navy-inner: #0d2c54;
+  --ocean-navy-line: #173c68;
+  --ocean-primary: #134074;
+  --ocean-primary-hover: #1d4e89;
+  --ocean-teal: #0096b4;
+  --ocean-teal-deep: #006b82;
+  --ocean-cerulean: #0ea5a4;
+  --ocean-shallow: #e0f2f7;
+  --ocean-ink: #0b2545;
+  --ocean-muted: #4b6584;
+  --ocean-emerald: #10b981;
+  --ocean-emerald-ink: #047857;
+  --ocean-emerald-bg: #ecfdf5;
+  --ocean-coral: #e07a5f;
+  --ocean-coral-ink: #a33d26;
+  --ocean-coral-bg: #fff1ed;
+  --ocean-amber: #d97706;
+  --ocean-amber-ink: #9a470a;
+  --ocean-amber-bg: #fffbeb;
+
+  font-family: 'Plus Jakarta Sans', 'Manrope Variable', system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ocean-ink);
+  background-color: var(--ocean-canvas);
+  min-height: 100svh;
+}
+
+.tb-admin .font-mono-tb {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-admin .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-admin a:hover {
+  color: inherit;
+}
+
+.tb-admin button:not(:disabled),
+.tb-admin a[href],
+.tb-admin select:not(:disabled),
+.tb-admin summary {
+  cursor: pointer;
+}
+
+.tb-admin button:disabled,
+.tb-admin select:disabled {
+  cursor: not-allowed;
+}
+
+.tb-admin :focus-visible {
+  outline: 2px solid var(--ocean-teal);
+  outline-offset: 2px;
+}
+
+.tb-admin-dark :focus-visible {
+  outline: 2px solid #4fd1e5;
+  outline-offset: 2px;
+}
+
+.tb-admin-card {
+  background-color: var(--ocean-surface);
+  border: 1px solid var(--ocean-border);
+  border-radius: 12px;
+}
+
+.tb-admin-drawer-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #c5dae4 #ffffff;
+}
+
+.tb-admin-drawer-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.tb-admin-drawer-scroll::-webkit-scrollbar-track {
+  background: #ffffff;
+}
+
+.tb-admin-drawer-scroll::-webkit-scrollbar-thumb {
+  background: #c5dae4;
+  border-radius: 9999px;
+}
+
+.tb-admin-table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tb-drawer-panel {
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+  }
+
+  .tb-fade-in {
+    animation: tbFadeIn 180ms ease-out;
+  }
+}
+
+@keyframes tbFadeIn {
+  from {
+    opacity: 0.4;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
