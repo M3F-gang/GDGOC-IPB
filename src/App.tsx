@@ -1,6 +1,7 @@
 ﻿import { useLayoutEffect, useRef } from 'react'
 import { animateLanding } from './motion'
 import Login from './Login'
+import Freelancer from './Freelancer'
 import { currentProfile } from './accounts'
 import './App.css'
 
@@ -63,7 +64,10 @@ function Offer() {
 }
 
 export default function App() {
-  return location.pathname.replace(/\/$/, '') === '/login' ? <Login /> : <Landing />
+  const path = location.pathname.replace(/\/$/, '')
+  if (path === '/login') return <Login />
+  if (path === '/freelancer') return <Freelancer />
+  return <Landing />
 }
 
 function Landing() {

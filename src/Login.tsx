@@ -9,7 +9,7 @@ export default function Login() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const panel = useRef<HTMLDivElement>(null)
-  const title = profile ? 'Profil saya' : role === 'Freelancer' ? 'Daftar sebagai freelancer' : role ? 'Daftar sebagai pelanggan' : 'Masuk'
+  const title = profile ? 'Profil saya' : role ? 'Daftar Akun' : 'Masuk'
 
   useLayoutEffect(() => {
     document.title = title + ' | TrustBridge'
@@ -43,10 +43,6 @@ export default function Login() {
   return <div className="auth">
     <header className="auth-header">
       <a href="/" className="label">TrustBridge</a>
-      {!profile && <button disabled={busy}
-        onClick={() => choose(role === 'Freelancer' ? 'Pelanggan biasa' : 'Freelancer')}>
-        {role === 'Freelancer' ? 'Daftar sebagai pelanggan' : 'Daftar sebagai freelancer'}
-      </button>}
     </header>
     <main>
       <div className="auth-panel" ref={panel} tabIndex={-1} aria-labelledby="auth-title">
@@ -54,8 +50,21 @@ export default function Login() {
         <h1 id="auth-title">{title}</h1>
         {profile ? <>
           <p>{profile.email}</p><p>{profile.role}</p>
+          {profile.role === 'Freelancer' && <a href="/freelancer" style={{ display: 'inline-block', marginTop: '.75rem', fontWeight: 600 }}>Buka Dashboard Freelancer →</a>}
           <button onClick={logout}>Keluar</button>
         </> : <>
+          {role && <div className="role-tabs" role="tablist" aria-label="Pilih peran akun">
+            <button type="button" role="tab" aria-selected={role === 'Pelanggan biasa'}
+              className={role === 'Pelanggan biasa' ? 'active' : ''} disabled={busy}
+              onClick={() => choose('Pelanggan biasa')}>
+              Pelanggan
+            </button>
+            <button type="button" role="tab" aria-selected={role === 'Freelancer'}
+              className={role === 'Freelancer' ? 'active' : ''} disabled={busy}
+              onClick={() => choose('Freelancer')}>
+              Freelancer
+            </button>
+          </div>}
           <form key={role ? `register-${role}` : 'login'} onSubmit={submit}>
             {role && <label>Nama lengkap<input name="name" autoComplete="name" maxLength={32} required /></label>}
             <label>Email<input type="email" name="email" autoComplete="email" required /></label>

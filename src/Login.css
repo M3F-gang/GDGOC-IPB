@@ -14,7 +14,6 @@
   padding-bottom: 1rem;
 }
 .auth-header .label { color: #ffcf52; margin: 0 }
-.auth-header button { padding: .55rem 1rem; font-size: .9rem; white-space: normal }
 .auth main { width: min(100%, 32rem); margin-inline: auto; min-width: 0 }
 .auth-panel {
   background: white;
@@ -32,9 +31,32 @@
 .auth-panel [role=alert] { color: #a11d12 }
 .auth .switch { background: transparent; color: var(--blue); padding: 0 }
 .auth .switch:hover { text-decoration: underline }
+.role-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .25rem;
+  margin-top: 1rem;
+  padding: .25rem;
+  background: #f1f5f9;
+  border-radius: .6rem;
+}
+.role-tabs button {
+  background: transparent;
+  color: #556173;
+  padding: .55rem .75rem;
+  border-radius: .45rem;
+  font-size: .95rem;
+  font-weight: 500;
+}
+.role-tabs button:hover:not(.active) { color: var(--ink) }
+.role-tabs button.active {
+  background: white;
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .1);
+}
 @media (max-width: 540px) {
   .auth { padding-inline: 5%; grid-template-rows: auto 1fr }
   .auth main { align-self: center }
-  .auth-header button { font-size: .8rem; padding: .55rem .7rem }
   .auth-header .label { letter-spacing: .08em }
 }
