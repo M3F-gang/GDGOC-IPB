@@ -5,14 +5,7 @@
   background: var(--blue);
   padding: 1rem 3%;
 }
-.auth-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  align-self: start;
-  gap: .75rem;
-  padding-bottom: 1rem;
-}
+
 .auth-header .label { color: #ffcf52; margin: 0 }
 .auth main { width: min(100%, 32rem); margin-inline: auto; min-width: 0 }
 .auth-panel {
@@ -26,7 +19,7 @@
 }
 .auth-panel h1 { font-size: clamp(1.55rem, 4vw, 2rem); line-height: 1.2; letter-spacing: normal }
 .auth-panel form, .auth-panel > p, .auth-panel > button, .auth-panel small { margin-top: 1rem }
-.auth-panel input { padding: .65rem }
+.auth-panel input { padding: .65rem; height: auto; margin-top: .3rem; font-size: 1rem; font-weight: 450 }
 .auth-panel small { display: block; font-size: .85rem; color: #556173 }
 .auth-panel [role=alert] { color: #a11d12 }
 .auth .switch { background: transparent; color: var(--blue); padding: 0 }
@@ -60,3 +53,4 @@
   .auth main { align-self: center }
   .auth-header .label { letter-spacing: .08em }
 }
+

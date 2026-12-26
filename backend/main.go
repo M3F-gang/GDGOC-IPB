@@ -1,0 +1,104 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"errors"
+	"github.com/gin-gonic/gin"
+
+	"github.com/pressly/goose/v3"
+
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"time"
+	"trustbridge/db"
+)
+
+//go:embed migrations/*.sql openapi.yaml
+var files embed.FS
+
+type api struct {
+	pool *sql.DB
+	q    *db.Queries
+}
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	if err := run(); err != nil {
+		slog.Error("startup", "error", err)
+		os.Exit(1)
+	}
+}
+func run() error {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+	url := os.Getenv("MYSQL_DSN")
+	if url == "" {
+		return errors.New("MYSQL_DSN required")
+	}
+	pool, err := sql.Open("mysql", url)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	pool.SetMaxOpenConns(16)
+	pool.SetMaxIdleConns(4)
+	pool.SetConnMaxLifetime(3 * time.Minute)
+	goose.SetBaseFS(files)
+	if err = goose.SetDialect("mysql"); err != nil {
+		return err
+	}
+	if err = goose.UpContext(ctx, pool, "migrations"); err != nil {
+		return err
+	}
+	a := api{pool: pool, q: db.New(pool)}
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	finished := make(chan struct{})
+	go func() { defer close(finished); a.runWorker(workerCtx) }()
+	defer func() { stopWorker(); <-finished }()
+	gin.SetMode(gin.ReleaseMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		start := time.Now()
+		c.Next()
+		slog.Info("http", "method", c.Request.Method, "route", c.FullPath(), "status", c.Writer.Status(), "ms", time.Since(start).Milliseconds())
+	}, gin.CustomRecovery(func(c *gin.Context, _ any) { fail(c, 500, "Kesalahan server.") }))
+	spec, _ := files.ReadFile("openapi.yaml")
+	r.GET("/openapi.yaml", func(c *gin.Context) { c.Data(200, "application/yaml", spec) })
+	v := r.Group("/api")
+	v.GET("/health", func(c *gin.Context) {
+		if pool.PingContext(c.Request.Context()) != nil {
+			fail(c, 503, "Database offline")
+			return
+		}
+		c.JSON(200, gin.H{"ok": true})
+	})
+	v.POST("/register", a.auth)
+	v.POST("/login", a.auth)
+	v.POST("/logout", a.logout)
+	secure := v.Group("", a.session)
+	secure.GET("/me", func(c *gin.Context) { c.JSON(200, user(c)) })
+	secure.GET("/projects", a.list)
+	secure.POST("/projects", customer, a.create)
+	project := secure.Group("/projects/:id", a.member)
+	project.POST("/members", customer, a.invite)
+	project.GET("/pdf", a.pdf)
+	project.POST("/analyses", a.enqueue)
+	project.GET("/analyses/:job/events", a.events)
+	srv := http.Server{Addr: "127.0.0.1:8080", Handler: http.NewCrossOriginProtection().Handler(r), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	done := make(chan error, 1)
+	go func() { done <- srv.ListenAndServe() }()
+	slog.Info("listening", "addr", srv.Addr)
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		shutdown, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		return srv.Shutdown(shutdown)
+	}
+}

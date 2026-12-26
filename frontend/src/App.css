@@ -52,15 +52,21 @@ article h3 { margin: .7rem 0 .35rem }
 #faq { max-width: 47.5rem }
 #faq h2 { margin-bottom: 2.75rem }
 details { border-bottom: 1px solid var(--line) }
-summary { font-weight: 700; padding: 1rem 0 }
-details p { padding: 0 0 1rem 1rem }
+summary { display: flex; align-items: center; gap: .5rem; font-weight: 700; padding: 1rem 0; list-style: none }
+summary::-webkit-details-marker { display: none }
+summary svg { flex-shrink: 0 }
+details[open] summary svg { transform: rotate(90deg) }
+@media (prefers-reduced-motion: no-preference) {
+  summary svg { transition: transform .2s ease }
+}
+details p { padding: 0 0 1rem 1.6rem }
 footer { padding: 3.5rem 6% }
 footer h2 { margin-bottom: 1.5rem }
 footer p { color: #d1d5db; font-size: .83rem }
 
-form { display: grid; gap: 1rem; margin-top: .75rem; font-size: .92rem }
-label { font-weight: 700 }
-input { display: block; width: 100%; padding: .5rem; border: 1px solid #9ca3af; border-radius: .35rem; margin-top: .3rem; font-weight: 450; font-size: 1rem }
+
+
+
 
 @media (max-width: 1120px) {
   h1 { font-size: 5.35vw }
@@ -100,4 +106,3 @@ input { display: block; width: 100%; padding: .5rem; border: 1px solid #9ca3af; 
   .block { padding-block: 3rem }
   #faq h2 { margin-bottom: 1.5rem }
 }
-

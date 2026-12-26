@@ -1,33 +1,37 @@
-﻿import { useLayoutEffect, useRef } from 'react'
+﻿import { Bot, ChevronRight, FileCheck2, FilePlus2, History, MessageSquareText, ScanEye, Target, UserSearch, Wallet, type LucideIcon } from 'lucide-react'
+import { Link, Navigate, Route, Routes } from 'react-router-dom'
+import { useLayoutEffect, useRef } from 'react'
 import { animateLanding } from './motion'
 import Login from './Login'
 import Freelancer from './Freelancer'
-import { currentProfile } from './accounts'
+import { useProfile } from './accounts'
 import './App.css'
 
-const features = [
-  ['✓', 'Kesepakatan', 'Scope, biaya, tenggat, dan jatah revisi.'],
-  ['◎', 'Milestone', 'Nilai dan status per tahap.'],
-  ['Rp', 'Escrow simulasi', 'Pendanaan dan pelepasan dicatat.'],
-  ['AI', 'Analisis permintaan', 'Revisi, tambahan, atau perlu klarifikasi.'],
-  ['+', 'Penawaran tambahan', 'Dihitung dari tarif freelancer.'],
-  ['≡', 'Riwayat sengketa', 'Bukti dan keputusan tersimpan.'],
+type Card = [string | LucideIcon, string, string]
+
+const features: Card[] = [
+  [FileCheck2, 'Kesepakatan', 'Scope, biaya, tenggat, dan jatah revisi.'],
+  [Target, 'Milestone', 'Nilai dan status per tahap.'],
+  [Wallet, 'Escrow simulasi', 'Pendanaan dan pelepasan dicatat.'],
+  [Bot, 'Analisis permintaan', 'Revisi, tambahan, atau perlu klarifikasi.'],
+  [FilePlus2, 'Penawaran tambahan', 'Dihitung dari tarif freelancer.'],
+  [History, 'Riwayat sengketa', 'Bukti dan keputusan tersimpan.'],
 ]
-const steps = [
+const steps: Card[] = [
   ['1', 'Sepakati', 'Kedua pihak menyetujui versi yang sama.'],
   ['2', 'Danai', 'Pendanaan milestone disimulasikan.'],
   ['3', 'Kerjakan', 'Freelancer mengunggah bukti.'],
   ['4', 'Tinjau', 'Klien setujui, minta revisi, atau sengketa.'],
 ]
-const differences = [
+const differences: Card[] = [
   ['01', 'vs Rekber manual', 'Ditambah analisis kesepakatan dan bukti.'],
   ['02', 'vs Pengelola proyek', 'Milestone terhubung dengan persetujuan dan pembayaran simulasi.'],
   ['03', 'vs Chatbot umum', 'Membaca data proyek dan menyimpan riwayat keputusan.'],
 ]
-const roles = [
-  ['A', 'Penasihat freelancer', 'Memilah permintaan dan menyusun draf.'],
-  ['B', 'Pengamat bagi klien', 'Menjawab progres dari catatan kerja.'],
-  ['C', 'Pencari kandidat', 'Mencocokkan freelancer beserta alasannya.'],
+const roles: Card[] = [
+  [MessageSquareText, 'Penasihat freelancer', 'Memilah permintaan dan menyusun draf.'],
+  [ScanEye, 'Pengamat bagi klien', 'Menjawab progres dari catatan kerja.'],
+  [UserSearch, 'Pencari kandidat', 'Mencocokkan freelancer beserta alasannya.'],
 ]
 const questions = [
   ['Apakah ada uang sungguhan yang ditahan?', 'Tidak. Semua pencatatan dana di prototipe ini berupa simulasi.'],
@@ -36,11 +40,11 @@ const questions = [
 ]
 const stats = [['2', 'peran pengguna'], ['4', 'langkah transaksi'], ['3', 'klasifikasi permintaan'], ['Rp0', 'dana nyata ditampung']]
 
-function Cards({ items }: { items: string[][] }) {
+function Cards({ items }: { items: Card[] }) {
   return <div className="cards">
-    {items.map(([icon, title, description]) => (
+    {items.map(([Icon, title, description]) => (
       <article key={title}>
-        <span className="badge">{icon}</span>
+        <span className="badge">{typeof Icon === 'string' ? Icon : <Icon size="1.3rem" aria-hidden />}</span>
         <h3>{title}</h3>
         <p>{description}</p>
       </article>
@@ -64,16 +68,21 @@ function Offer() {
 }
 
 export default function App() {
-  const path = location.pathname.replace(/\/$/, '')
-  if (path === '/login') return <Login />
-  if (path === '/freelancer') return <Freelancer />
-  return <Landing />
+  return <Routes>
+    <Route path="/" element={<Landing />} />
+    <Route path="/login" element={<Login />} />
+    <Route path="/freelancer" element={<Freelancer />} />
+    <Route path="*" element={<Navigate to="/" replace />} />
+  </Routes>
 }
 
 function Landing() {
   const root = useRef<HTMLDivElement>(null)
-  const profile = currentProfile()
-  useLayoutEffect(() => animateLanding(root.current!), [])
+  const { data: profile } = useProfile()
+  useLayoutEffect(() => {
+    document.title = 'TrustBridge | Kesepakatan proyek website'
+    return animateLanding(root.current!)
+  }, [])
 
 
   return <div ref={root} id="atas">
@@ -82,7 +91,7 @@ function Landing() {
       <nav className="wrap flex">
         <a className="logo" href="#atas">trust<span>bridge</span></a>
         <div className="links"><a href="#fitur">Fitur</a><a href="#cara-kerja">Cara Kerja</a><a href="#faq">FAQ</a></div>
-        <a className="account" href="/login">{profile?.name || 'Masuk'}</a>
+        <Link className="account" to="/login">{profile?.name || 'Masuk'}</Link>
       </nav>
       <p className="notice">Escrow simulasi: tidak ada dana nyata yang ditampung.</p>
     </header>
@@ -123,7 +132,7 @@ function Landing() {
         <p className="label">— FAQ —</p>
         <h2>Pertanyaan umum</h2>
         {questions.map(([question, answer]) => <details key={question}>
-          <summary>{question}</summary>
+          <summary><ChevronRight size="1.1rem" aria-hidden />{question}</summary>
           <p>{answer}</p>
         </details>)}
       </section>
@@ -135,5 +144,3 @@ function Landing() {
 
   </div>
 }
-
-
