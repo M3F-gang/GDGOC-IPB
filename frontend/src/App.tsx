@@ -1,7 +1,7 @@
 ﻿import { useLayoutEffect, useRef } from 'react'
 import { animateLanding } from './motion'
 import Login from './Login'
-import { currentProfile } from './accounts'
+import { useProfile } from './accounts'
 import './App.css'
 
 const features = [
@@ -68,7 +68,7 @@ export default function App() {
 
 function Landing() {
   const root = useRef<HTMLDivElement>(null)
-  const profile = currentProfile()
+  const profile = useProfile()
   useLayoutEffect(() => animateLanding(root.current!), [])
 
 
@@ -131,5 +131,6 @@ function Landing() {
 
   </div>
 }
+
 
 

@@ -1,10 +1,10 @@
 ﻿import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import gsap from 'gsap'
-import { authenticate, currentProfile, logout, type Role } from './accounts'
+import { authenticate, useProfile, logout, type Role } from './accounts'
 import './Login.css'
 
 export default function Login() {
-  const profile = currentProfile()
+  const profile = useProfile()
   const [role, setRole] = useState<Role | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -28,7 +28,7 @@ export default function Login() {
       const message = await authenticate(new FormData(event.currentTarget), role)
       if (message) setError(message)
     } catch {
-      setError('Akun demo memerlukan HTTPS atau localhost dan izin penyimpanan browser.')
+      setError('Server belum dapat dihubungi. Silakan coba lagi.')
     } finally {
       setBusy(false)
     }
@@ -69,9 +69,10 @@ export default function Login() {
               {role ? 'Masuk' : 'Daftar'}
             </button>
           </p>
-          <small>Akun demo hanya tersimpan di browser ini. Gunakan kata sandi khusus demo.</small>
+
         </>}
       </div>
     </main>
   </div>
 }
+
