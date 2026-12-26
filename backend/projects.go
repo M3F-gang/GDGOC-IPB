@@ -1,13 +1,12 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/johnfercher/maroto/v2"
 	"github.com/johnfercher/maroto/v2/pkg/components/text"
-	"github.com/riverqueue/river"
+
 	"strconv"
 	"strings"
 	"time"
@@ -44,7 +43,18 @@ func (a api) create(c *gin.Context) {
 		fail(c, 400, "Isi nama proyek.")
 		return
 	}
-	id, err := a.q.CreateProject(c.Request.Context(), db.CreateProjectParams{Name: strings.TrimSpace(in.Name), UserID: user(c).ID})
+	ctx := c.Request.Context()
+	tx, err := a.pool.BeginTx(ctx, nil)
+	if failed(c, err) {
+		return
+	}
+	defer tx.Rollback()
+	q := a.q.WithTx(tx)
+	id, err := q.CreateProject(ctx, strings.TrimSpace(in.Name))
+	if failed(c, err) || failed(c, q.AddMember(ctx, db.AddMemberParams{ProjectID: id, UserID: user(c).ID})) {
+		return
+	}
+	err = tx.Commit()
 	if !failed(c, err) {
 		c.JSON(201, gin.H{"id": id})
 	}
@@ -56,7 +66,16 @@ func (a api) invite(c *gin.Context) {
 	if !bind(c, &in) {
 		return
 	}
-	id, err := a.q.Invite(c.Request.Context(), db.InviteParams{ProjectID: project(c).ID, Email: strings.ToLower(in.Email)})
+	ctx := c.Request.Context()
+	id, err := a.q.Freelancer(ctx, strings.ToLower(in.Email))
+	if failed(c, err) {
+		return
+	}
+	err = a.q.AddMember(ctx, db.AddMemberParams{ProjectID: project(c).ID, UserID: id})
+	if duplicate(err) {
+		fail(c, 409, "Freelancer sudah menjadi anggota.")
+		return
+	}
 	if !failed(c, err) {
 		c.JSON(201, gin.H{"id": id})
 	}
@@ -73,36 +92,6 @@ func (a api) pdf(c *gin.Context) {
 	c.Data(200, "application/pdf", doc.GetBytes())
 }
 
-type args struct {
-	ID        int64
-	ProjectID int64
-}
-
-func (args) Kind() string { return "analyse_brief" }
-
-type worker struct {
-	river.WorkerDefaults[args]
-	q    *db.Queries
-	pool *pgxpool.Pool
-}
-
-func (w *worker) Work(ctx context.Context, j *river.Job[args]) error {
-	update := func(n int32, s string) error {
-		return w.q.UpdateProgress(ctx, db.UpdateProgressParams{ID: j.Args.ID, Progress: n, Result: s})
-	}
-	if err := update(25, ""); err != nil {
-		return err
-	}
-	var brief string
-	err := w.pool.QueryRow(ctx, "SELECT brief FROM analyses WHERE id=$1 AND project_id=$2", j.Args.ID, j.Args.ProjectID).Scan(&brief)
-	if err != nil {
-		return err
-	}
-	if err = update(75, ""); err != nil {
-		return err
-	}
-	return update(100, fmt.Sprintf("Simulasi lokal: brief berisi %d kata.", len(strings.Fields(brief))))
-}
 func (a api) enqueue(c *gin.Context) {
 	var in struct {
 		Brief string `binding:"required,max=8000"`
@@ -111,18 +100,8 @@ func (a api) enqueue(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	tx, err := a.pool.Begin(ctx)
+	id, err := a.q.Enqueue(ctx, db.EnqueueParams{ProjectID: project(c).ID, Brief: in.Brief})
 	if failed(c, err) {
-		return
-	}
-	defer tx.Rollback(ctx)
-	pid := project(c).ID
-	id, err := a.q.WithTx(tx).Enqueue(ctx, db.EnqueueParams{ProjectID: pid, Brief: in.Brief})
-	if failed(c, err) {
-		return
-	}
-	_, err = a.jobs.InsertTx(ctx, tx, args{ID: id, ProjectID: pid}, nil)
-	if failed(c, err) || failed(c, tx.Commit(ctx)) {
 		return
 	}
 	c.JSON(202, gin.H{"id": id})

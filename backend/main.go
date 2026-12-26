@@ -2,16 +2,13 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"embed"
 	"errors"
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
+
 	"github.com/pressly/goose/v3"
-	"github.com/riverqueue/river"
-	"github.com/riverqueue/river/riverdriver/riverpgxv5"
-	"github.com/riverqueue/river/rivermigrate"
+
 	"log/slog"
 	"net"
 	"net/http"
@@ -25,9 +22,8 @@ import (
 var files embed.FS
 
 type api struct {
-	pool *pgxpool.Pool
+	pool *sql.DB
 	q    *db.Queries
-	jobs *river.Client[pgx.Tx]
 }
 
 func main() {
@@ -40,44 +36,30 @@ func main() {
 func run() error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	url := os.Getenv("DATABASE_URL")
+	url := os.Getenv("MYSQL_DSN")
 	if url == "" {
-		return errors.New("DATABASE_URL required")
+		return errors.New("MYSQL_DSN required")
 	}
-	pool, err := pgxpool.New(ctx, url)
+	pool, err := sql.Open("mysql", url)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
-	sqlDB := stdlib.OpenDBFromPool(pool)
-	defer sqlDB.Close()
+	pool.SetMaxOpenConns(16)
+	pool.SetMaxIdleConns(4)
+	pool.SetConnMaxLifetime(3 * time.Minute)
 	goose.SetBaseFS(files)
-	if err = goose.SetDialect("postgres"); err != nil {
+	if err = goose.SetDialect("mysql"); err != nil {
 		return err
 	}
-	if err = goose.UpContext(ctx, sqlDB, "migrations"); err != nil {
+	if err = goose.UpContext(ctx, pool, "migrations"); err != nil {
 		return err
 	}
-	driver := riverpgxv5.New(pool)
-	migrator, err := rivermigrate.New(driver, nil)
-	if err != nil {
-		return err
-	}
-	if _, err = migrator.Migrate(ctx, rivermigrate.DirectionUp, nil); err != nil {
-		return err
-	}
-	q := db.New(pool)
-	workers := river.NewWorkers()
-	river.AddWorker(workers, &worker{q: q, pool: pool})
-	jobs, err := river.NewClient(driver, &river.Config{Workers: workers, Logger: slog.Default(), Queues: map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}}})
-	if err != nil {
-		return err
-	}
-	if err = jobs.Start(ctx); err != nil {
-		return err
-	}
-	defer jobs.Stop(context.Background())
-	a := api{pool, q, jobs}
+	a := api{pool: pool, q: db.New(pool)}
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	finished := make(chan struct{})
+	go func() { defer close(finished); a.runWorker(workerCtx) }()
+	defer func() { stopWorker(); <-finished }()
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
@@ -89,7 +71,7 @@ func run() error {
 	r.GET("/openapi.yaml", func(c *gin.Context) { c.Data(200, "application/yaml", spec) })
 	v := r.Group("/api")
 	v.GET("/health", func(c *gin.Context) {
-		if pool.Ping(c.Request.Context()) != nil {
+		if pool.PingContext(c.Request.Context()) != nil {
 			fail(c, 503, "Database offline")
 			return
 		}

@@ -9,25 +9,34 @@ import (
 	"context"
 )
 
-const createProject = `-- name: CreateProject :one
-WITH p AS (INSERT INTO projects(name) VALUES ($1) RETURNING id)
-INSERT INTO members(project_id,user_id) SELECT id,$2 FROM p RETURNING project_id
+const addMember = `-- name: AddMember :exec
+INSERT INTO members(project_id,user_id) VALUES (?,?)
 `
 
-type CreateProjectParams struct {
-	Name   string `json:"name"`
-	UserID int64  `json:"user_id"`
+type AddMemberParams struct {
+	ProjectID int64 `json:"project_id"`
+	UserID    int64 `json:"user_id"`
 }
 
-func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (int64, error) {
-	row := q.db.QueryRow(ctx, createProject, arg.Name, arg.UserID)
-	var project_id int64
-	err := row.Scan(&project_id)
-	return project_id, err
+func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) error {
+	_, err := q.db.ExecContext(ctx, addMember, arg.ProjectID, arg.UserID)
+	return err
+}
+
+const createProject = `-- name: CreateProject :execlastid
+INSERT INTO projects(name) VALUES (?)
+`
+
+func (q *Queries) CreateProject(ctx context.Context, name string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, createProject, name)
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
 }
 
 const credentials = `-- name: Credentials :one
-SELECT id,password_hash FROM users WHERE email=$1
+SELECT id,password_hash FROM users WHERE email=?
 `
 
 type CredentialsRow struct {
@@ -36,23 +45,23 @@ type CredentialsRow struct {
 }
 
 func (q *Queries) Credentials(ctx context.Context, email string) (CredentialsRow, error) {
-	row := q.db.QueryRow(ctx, credentials, email)
+	row := q.db.QueryRowContext(ctx, credentials, email)
 	var i CredentialsRow
 	err := row.Scan(&i.ID, &i.PasswordHash)
 	return i, err
 }
 
 const endSession = `-- name: EndSession :exec
-DELETE FROM sessions WHERE digest=$1 OR expires_at<=now()
+DELETE FROM sessions WHERE digest=? OR expires_at<=UTC_TIMESTAMP()
 `
 
 func (q *Queries) EndSession(ctx context.Context, digest []byte) error {
-	_, err := q.db.Exec(ctx, endSession, digest)
+	_, err := q.db.ExecContext(ctx, endSession, digest)
 	return err
 }
 
-const enqueue = `-- name: Enqueue :one
-INSERT INTO analyses(project_id,brief) VALUES ($1,$2) RETURNING id
+const enqueue = `-- name: Enqueue :execlastid
+INSERT INTO analyses(project_id,brief) VALUES (?,?)
 `
 
 type EnqueueParams struct {
@@ -61,35 +70,44 @@ type EnqueueParams struct {
 }
 
 func (q *Queries) Enqueue(ctx context.Context, arg EnqueueParams) (int64, error) {
-	row := q.db.QueryRow(ctx, enqueue, arg.ProjectID, arg.Brief)
+	result, err := q.db.ExecContext(ctx, enqueue, arg.ProjectID, arg.Brief)
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
+}
+
+const finishAnalysis = `-- name: FinishAnalysis :exec
+UPDATE analyses SET progress=100,result=? WHERE id=?
+`
+
+type FinishAnalysisParams struct {
+	Result string `json:"result"`
+	ID     int64  `json:"id"`
+}
+
+func (q *Queries) FinishAnalysis(ctx context.Context, arg FinishAnalysisParams) error {
+	_, err := q.db.ExecContext(ctx, finishAnalysis, arg.Result, arg.ID)
+	return err
+}
+
+const freelancer = `-- name: Freelancer :one
+SELECT id FROM users WHERE email=? AND role='Freelancer'
+`
+
+func (q *Queries) Freelancer(ctx context.Context, email string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, freelancer, email)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
 }
 
-const invite = `-- name: Invite :one
-INSERT INTO members(project_id,user_id) SELECT $1,id FROM users WHERE email=$2 AND role='Freelancer'
-ON CONFLICT DO NOTHING RETURNING user_id
-`
-
-type InviteParams struct {
-	ProjectID int64  `json:"project_id"`
-	Email     string `json:"email"`
-}
-
-func (q *Queries) Invite(ctx context.Context, arg InviteParams) (int64, error) {
-	row := q.db.QueryRow(ctx, invite, arg.ProjectID, arg.Email)
-	var user_id int64
-	err := row.Scan(&user_id)
-	return user_id, err
-}
-
 const myProjects = `-- name: MyProjects :many
-SELECT p.id, p.name FROM projects p JOIN members m ON p.id=m.project_id WHERE m.user_id=$1 ORDER BY p.id DESC
+SELECT p.id, p.name FROM projects p JOIN members m ON p.id=m.project_id WHERE m.user_id=? ORDER BY p.id DESC
 `
 
 func (q *Queries) MyProjects(ctx context.Context, userID int64) ([]Project, error) {
-	rows, err := q.db.Query(ctx, myProjects, userID)
+	rows, err := q.db.QueryContext(ctx, myProjects, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -102,6 +120,9 @@ func (q *Queries) MyProjects(ctx context.Context, userID int64) ([]Project, erro
 		}
 		items = append(items, i)
 	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -109,7 +130,7 @@ func (q *Queries) MyProjects(ctx context.Context, userID int64) ([]Project, erro
 }
 
 const newSession = `-- name: NewSession :exec
-INSERT INTO sessions(digest,user_id) VALUES ($1,$2)
+INSERT INTO sessions(digest,user_id,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 7 DAY))
 `
 
 type NewSessionParams struct {
@@ -118,12 +139,28 @@ type NewSessionParams struct {
 }
 
 func (q *Queries) NewSession(ctx context.Context, arg NewSessionParams) error {
-	_, err := q.db.Exec(ctx, newSession, arg.Digest, arg.UserID)
+	_, err := q.db.ExecContext(ctx, newSession, arg.Digest, arg.UserID)
 	return err
 }
 
+const nextAnalysis = `-- name: NextAnalysis :one
+SELECT id,brief FROM analyses WHERE progress=0 ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED
+`
+
+type NextAnalysisRow struct {
+	ID    int64  `json:"id"`
+	Brief string `json:"brief"`
+}
+
+func (q *Queries) NextAnalysis(ctx context.Context) (NextAnalysisRow, error) {
+	row := q.db.QueryRowContext(ctx, nextAnalysis)
+	var i NextAnalysisRow
+	err := row.Scan(&i.ID, &i.Brief)
+	return i, err
+}
+
 const profile = `-- name: Profile :one
-SELECT u.id,u.name,u.email,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE digest=$1 AND expires_at>now()
+SELECT u.id,u.name,u.email,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.digest=? AND s.expires_at>UTC_TIMESTAMP()
 `
 
 type ProfileRow struct {
@@ -134,7 +171,7 @@ type ProfileRow struct {
 }
 
 func (q *Queries) Profile(ctx context.Context, digest []byte) (ProfileRow, error) {
-	row := q.db.QueryRow(ctx, profile, digest)
+	row := q.db.QueryRowContext(ctx, profile, digest)
 	var i ProfileRow
 	err := row.Scan(
 		&i.ID,
@@ -146,7 +183,7 @@ func (q *Queries) Profile(ctx context.Context, digest []byte) (ProfileRow, error
 }
 
 const progress = `-- name: Progress :one
-SELECT progress,result FROM analyses WHERE id=$1 AND project_id=$2
+SELECT progress,result FROM analyses WHERE id=? AND project_id=?
 `
 
 type ProgressParams struct {
@@ -160,14 +197,14 @@ type ProgressRow struct {
 }
 
 func (q *Queries) Progress(ctx context.Context, arg ProgressParams) (ProgressRow, error) {
-	row := q.db.QueryRow(ctx, progress, arg.ID, arg.ProjectID)
+	row := q.db.QueryRowContext(ctx, progress, arg.ID, arg.ProjectID)
 	var i ProgressRow
 	err := row.Scan(&i.Progress, &i.Result)
 	return i, err
 }
 
 const projectFor = `-- name: ProjectFor :one
-SELECT p.id, p.name FROM projects p JOIN members m ON p.id=m.project_id WHERE m.project_id=$1 AND m.user_id=$2
+SELECT p.id, p.name FROM projects p JOIN members m ON p.id=m.project_id WHERE m.project_id=? AND m.user_id=?
 `
 
 type ProjectForParams struct {
@@ -176,14 +213,14 @@ type ProjectForParams struct {
 }
 
 func (q *Queries) ProjectFor(ctx context.Context, arg ProjectForParams) (Project, error) {
-	row := q.db.QueryRow(ctx, projectFor, arg.ProjectID, arg.UserID)
+	row := q.db.QueryRowContext(ctx, projectFor, arg.ProjectID, arg.UserID)
 	var i Project
 	err := row.Scan(&i.ID, &i.Name)
 	return i, err
 }
 
-const register = `-- name: Register :one
-INSERT INTO users(name,email,password_hash,role) VALUES ($1,$2,$3,$4) RETURNING id
+const register = `-- name: Register :execlastid
+INSERT INTO users(name,email,password_hash,role) VALUES (?,?,?,?)
 `
 
 type RegisterParams struct {
@@ -194,28 +231,14 @@ type RegisterParams struct {
 }
 
 func (q *Queries) Register(ctx context.Context, arg RegisterParams) (int64, error) {
-	row := q.db.QueryRow(ctx, register,
+	result, err := q.db.ExecContext(ctx, register,
 		arg.Name,
 		arg.Email,
 		arg.PasswordHash,
 		arg.Role,
 	)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
-}
-
-const updateProgress = `-- name: UpdateProgress :exec
-UPDATE analyses SET progress=$2,result=$3 WHERE id=$1
-`
-
-type UpdateProgressParams struct {
-	ID       int64  `json:"id"`
-	Progress int32  `json:"progress"`
-	Result   string `json:"result"`
-}
-
-func (q *Queries) UpdateProgress(ctx context.Context, arg UpdateProgressParams) error {
-	_, err := q.db.Exec(ctx, updateProgress, arg.ID, arg.Progress, arg.Result)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
 }

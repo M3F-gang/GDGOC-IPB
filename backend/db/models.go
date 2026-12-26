@@ -5,7 +5,7 @@
 package db
 
 import (
-	"github.com/jackc/pgx/v5/pgtype"
+	"time"
 )
 
 type Analysis struct {
@@ -27,9 +27,9 @@ type Project struct {
 }
 
 type Session struct {
-	Digest    []byte             `json:"digest"`
-	UserID    int64              `json:"user_id"`
-	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	Digest    []byte    `json:"digest"`
+	UserID    int64     `json:"user_id"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 type User struct {

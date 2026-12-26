@@ -1,26 +1,28 @@
--- name: Register :one
-INSERT INTO users(name,email,password_hash,role) VALUES ($1,$2,$3,$4) RETURNING id;
+-- name: Register :execlastid
+INSERT INTO users(name,email,password_hash,role) VALUES (?,?,?,?);
 -- name: Credentials :one
-SELECT id,password_hash FROM users WHERE email=$1;
+SELECT id,password_hash FROM users WHERE email=?;
 -- name: NewSession :exec
-INSERT INTO sessions(digest,user_id) VALUES ($1,$2);
+INSERT INTO sessions(digest,user_id,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 7 DAY));
 -- name: EndSession :exec
-DELETE FROM sessions WHERE digest=$1 OR expires_at<=now();
+DELETE FROM sessions WHERE digest=? OR expires_at<=UTC_TIMESTAMP();
 -- name: Profile :one
-SELECT u.id,u.name,u.email,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE digest=$1 AND expires_at>now();
--- name: CreateProject :one
-WITH p AS (INSERT INTO projects(name) VALUES ($1) RETURNING id)
-INSERT INTO members(project_id,user_id) SELECT id,$2 FROM p RETURNING project_id;
+SELECT u.id,u.name,u.email,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.digest=? AND s.expires_at>UTC_TIMESTAMP();
+-- name: CreateProject :execlastid
+INSERT INTO projects(name) VALUES (?);
+-- name: AddMember :exec
+INSERT INTO members(project_id,user_id) VALUES (?,?);
 -- name: ProjectFor :one
-SELECT p.* FROM projects p JOIN members m ON p.id=m.project_id WHERE m.project_id=$1 AND m.user_id=$2;
+SELECT p.* FROM projects p JOIN members m ON p.id=m.project_id WHERE m.project_id=? AND m.user_id=?;
 -- name: MyProjects :many
-SELECT p.* FROM projects p JOIN members m ON p.id=m.project_id WHERE m.user_id=$1 ORDER BY p.id DESC;
--- name: Invite :one
-INSERT INTO members(project_id,user_id) SELECT $1,id FROM users WHERE email=$2 AND role='Freelancer'
-ON CONFLICT DO NOTHING RETURNING user_id;
--- name: Enqueue :one
-INSERT INTO analyses(project_id,brief) VALUES ($1,$2) RETURNING id;
+SELECT p.* FROM projects p JOIN members m ON p.id=m.project_id WHERE m.user_id=? ORDER BY p.id DESC;
+-- name: Freelancer :one
+SELECT id FROM users WHERE email=? AND role='Freelancer';
+-- name: Enqueue :execlastid
+INSERT INTO analyses(project_id,brief) VALUES (?,?);
 -- name: Progress :one
-SELECT progress,result FROM analyses WHERE id=$1 AND project_id=$2;
--- name: UpdateProgress :exec
-UPDATE analyses SET progress=$2,result=$3 WHERE id=$1;
+SELECT progress,result FROM analyses WHERE id=? AND project_id=?;
+-- name: NextAnalysis :one
+SELECT id,brief FROM analyses WHERE progress=0 ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED;
+-- name: FinishAnalysis :exec
+UPDATE analyses SET progress=100,result=? WHERE id=?;

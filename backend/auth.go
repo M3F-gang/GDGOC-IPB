@@ -3,11 +3,11 @@ package main
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/go-sql-driver/mysql"
 	"golang.org/x/crypto/bcrypt"
 	"log/slog"
 	"net/http"
@@ -21,7 +21,7 @@ func failed(c *gin.Context, err error) bool {
 	if err == nil {
 		return false
 	}
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) {
 		fail(c, 404, "Data tidak ditemukan.")
 		return true
 	}
@@ -77,7 +77,7 @@ func (a api) auth(c *gin.Context) {
 		}
 	} else {
 		u, err := a.q.Credentials(ctx, email)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			failed(c, err)
 			return
 		}
@@ -87,16 +87,15 @@ func (a api) auth(c *gin.Context) {
 		}
 		id = u.ID
 	}
-	tx, err := a.pool.Begin(ctx)
+	tx, err := a.pool.BeginTx(ctx, nil)
 	if failed(c, err) {
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback()
 	q := a.q.WithTx(tx)
 	if register {
 		id, err = q.Register(ctx, db.RegisterParams{Name: in.Name, Email: email, Role: in.Role, PasswordHash: string(hash)})
-		var pg *pgconn.PgError
-		if errors.As(err, &pg) && pg.Code == "23505" {
+		if duplicate(err) {
 			fail(c, 409, "Email sudah terdaftar.")
 			return
 		}
@@ -108,7 +107,7 @@ func (a api) auth(c *gin.Context) {
 	rand.Read(raw)
 	token := hex.EncodeToString(raw)
 	old, _ := c.Cookie(cookie)
-	if failed(c, q.EndSession(ctx, digest(old))) || failed(c, q.NewSession(ctx, db.NewSessionParams{UserID: id, Digest: digest(token)})) || failed(c, tx.Commit(ctx)) {
+	if failed(c, q.EndSession(ctx, digest(old))) || failed(c, q.NewSession(ctx, db.NewSessionParams{UserID: id, Digest: digest(token)})) || failed(c, tx.Commit()) {
 		return
 	}
 	setCookie(c, token, 604800)
@@ -126,7 +125,7 @@ func (a api) session(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	t, _ := c.Cookie(cookie)
 	u, err := a.q.Profile(c.Request.Context(), digest(t))
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) {
 		fail(c, 401, "Silakan masuk.")
 		return
 	}
@@ -140,4 +139,9 @@ func customer(c *gin.Context) {
 	if user(c).Role != "Pelanggan biasa" {
 		fail(c, 403, "Khusus pelanggan.")
 	}
+}
+
+func duplicate(err error) bool {
+	var e *mysql.MySQLError
+	return errors.As(err, &e) && e.Number == 1062
 }
