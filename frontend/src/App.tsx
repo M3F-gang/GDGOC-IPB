@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { useLayoutEffect, useRef } from 'react'
 import { animateLanding } from './motion'
 import Login from './Login'
+import Freelancer from './Freelancer'
 import { useProfile } from './accounts'
 import './App.css'
 
@@ -70,6 +71,7 @@ export default function App() {
   return <Routes>
     <Route path="/" element={<Landing />} />
     <Route path="/login" element={<Login />} />
+    <Route path="/freelancer" element={<Freelancer />} />
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes>
 }
