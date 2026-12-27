@@ -25,6 +25,24 @@ type Props = {
   onOpenPdfPreview: () => void
 }
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return (parts[0][0] + parts[1][0]).toUpperCase()
+}
+
+function formatDateGroup(iso: string): string {
+  const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!match) return 'Percakapan'
+  const [, year, month, day] = match
+  const now = new Date()
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  if (`${year}-${month}-${day}` === todayKey) return 'Hari ini'
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+  return `${Number(day)} ${months[Number(month) - 1] ?? month} ${year}`
+}
+
 export default function ChatOfferTab({
   project,
   onSendMessage,
@@ -57,20 +75,27 @@ export default function ChatOfferTab({
 
   const usingLiveChat = isLoggedIn && liveProjectId !== null
   const displayMessages = usingLiveChat
-    ? (liveMessagesQuery.data ?? []).map((m) => ({
-        id: String(m.id),
-        senderLabel: m.sender_role === 'Pelanggan biasa' ? `${m.sender_name} (Anda)` : `${m.sender_name} (Freelancer)`,
-        isClient: m.sender_role === 'Pelanggan biasa',
-        text: m.body,
-        timestamp: formatChatTime(m.created_at),
-        ambiguousPhrases: m.sender_role === 'Pelanggan biasa' ? detectAmbiguousPhrases(m.body) : [],
-      }))
+    ? (liveMessagesQuery.data ?? []).map((m) => {
+        const isSelf = m.sender_id === account?.id
+        return {
+          id: String(m.id),
+          senderName: m.sender_name,
+          senderLabel: isSelf ? `${m.sender_name} (Anda)` : m.sender_name,
+          isSelf,
+          text: m.body,
+          timestamp: formatChatTime(m.created_at),
+          dateGroup: formatDateGroup(m.created_at),
+          ambiguousPhrases: m.sender_role === 'Pelanggan biasa' ? detectAmbiguousPhrases(m.body) : [],
+        }
+      })
     : project.messages.map((m) => ({
         id: m.id,
+        senderName: m.sender === 'Klien' ? 'Anda' : 'Freelancer',
         senderLabel: m.sender === 'Klien' ? 'Anda' : 'Freelancer',
-        isClient: m.sender === 'Klien',
+        isSelf: m.sender === 'Klien',
         text: m.text,
         timestamp: m.timestamp,
+        dateGroup: 'Hari ini',
         ambiguousPhrases: m.ambiguousPhrases,
       }))
 
@@ -121,7 +146,7 @@ export default function ChatOfferTab({
       const created = await createProject.mutateAsync(clean)
       setSelectedApiProjectId(created.id)
       setNewProjName('')
-      setFeedback(`Proyek backend #${created.id} dibuat. Undang freelancer lewat email untuk mulai chat.`)
+      setFeedback(`Proyek #${created.id} dibuat. Undang freelancer lewat email untuk mulai chat.`)
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat proyek.')
     }
@@ -160,7 +185,7 @@ export default function ChatOfferTab({
       {isLoggedIn ? (
         <div className="tbc-live-bar">
           <div className="tbc-live-bar-left">
-            <span className="tbc-status tbc-status-ok">Chat Live (MySQL)</span>
+            <span className="tbc-status tbc-status-ok">Live</span>
             {apiProjects.length > 0 ? (
               <select
                 className="tbc-switcher-select tbc-live-select"
@@ -176,12 +201,12 @@ export default function ChatOfferTab({
               </select>
             ) : (
               <span className="text-[12.5px] text-[#334155]">
-                Belum ada proyek backend. Buat proyek untuk mulai chat real-time.
+                Belum ada proyek aktif. Buat proyek untuk mulai chat dengan freelancer.
               </span>
             )}
           </div>
 
-          {isCustomerAccount && (
+          {isCustomerAccount ? (
             <div className="tbc-live-actions">
               <form className="tbc-live-inline" onSubmit={handleCreateApiProject}>
                 <input
@@ -209,6 +234,15 @@ export default function ChatOfferTab({
                 </form>
               )}
             </div>
+          ) : (
+            <div className="tbc-live-actions">
+              <span className="text-[12.5px] text-[#475569]">
+                Masuk sebagai <strong>{account?.name}</strong> (Freelancer)
+              </span>
+              <Link to="/freelancer" className="tbc-btn tbc-btn-secondary">
+                Buka dashboard Freelancer
+              </Link>
+            </div>
           )}
         </div>
       ) : (
@@ -234,7 +268,7 @@ export default function ChatOfferTab({
             </div>
             <p>
               {usingLiveChat && activeApiProject
-                ? `Proyek #${activeApiProject.id} · ${activeApiProject.name} (auto-sync 2,5 dtk)`
+                ? `Proyek #${activeApiProject.id} · ${activeApiProject.name} · Terhubung langsung`
                 : 'Semua permintaan tercatat dalam satu alur agar mudah ditelusuri.'}
             </p>
           </div>
@@ -253,35 +287,49 @@ export default function ChatOfferTab({
                   : 'Gagal memuat pesan dari server.'}
               </p>
             ) : usingLiveChat && liveMessagesQuery.isPending ? (
-              <p className="text-[13px] text-[#475569]">Memuat pesan dari server...</p>
+              <p className="text-[13px] text-[#475569]">Memuat pesan...</p>
             ) : displayMessages.length === 0 ? (
               <p className="text-[13px] text-[#475569]">
                 Belum ada percakapan. Kirim pesan pertama melalui kolom di bawah.
               </p>
             ) : (
-              displayMessages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={msg.isClient ? 'tbc-msg tbc-msg-client' : 'tbc-msg tbc-msg-freelancer'}
-                >
-                  <span className="tbc-msg-meta">
-                    {msg.senderLabel} · {msg.timestamp}
-                  </span>
-                  <p className="tbc-msg-text">{msg.text}</p>
-                  {msg.ambiguousPhrases.length > 0 && (
-                    <div className="tbc-notice-warn tbc-msg-warn">
-                      Kata ambigu: <strong>{msg.ambiguousPhrases.join(', ')}</strong>. Perjelas rincian fitur sebelum disepakati.
+              displayMessages.map((msg, idx) => {
+                const showDate = idx === 0 || displayMessages[idx - 1].dateGroup !== msg.dateGroup
+                return (
+                  <div key={msg.id} className="tbc-msg-entry">
+                    {showDate && (
+                      <div className="tbc-date-sep" aria-hidden="true">
+                        <span>{msg.dateGroup}</span>
+                      </div>
+                    )}
+                    <div className={msg.isSelf ? 'tbc-msg tbc-msg-client' : 'tbc-msg-row-in'}>
+                      {!msg.isSelf && (
+                        <span className="tbc-msg-avatar" aria-hidden="true">
+                          {getInitials(msg.senderName)}
+                        </span>
+                      )}
+                      <div className={msg.isSelf ? 'tbc-msg-inner' : 'tbc-msg tbc-msg-freelancer'}>
+                        <span className="tbc-msg-meta">
+                          {msg.senderLabel} · {msg.timestamp}
+                        </span>
+                        <p className="tbc-msg-text">{msg.text}</p>
+                        {msg.ambiguousPhrases.length > 0 && (
+                          <div className="tbc-notice-warn tbc-msg-warn">
+                            Kata ambigu: <strong>{msg.ambiguousPhrases.join(', ')}</strong>. Perjelas rincian fitur sebelum disepakati.
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  )}
-                </div>
-              ))
+                  </div>
+                )
+              })
             )}
             <div ref={chatEndRef} />
           </div>
 
           <form className="tbc-chat-composer" onSubmit={handleSendChat}>
             <label className="sr-only" htmlFor="chat-composer-input">
-              Tulis pesan untuk freelancer
+              Tulis pesan proyek
             </label>
             <textarea
               id="chat-composer-input"
@@ -290,7 +338,11 @@ export default function ChatOfferTab({
               value={composer}
               onChange={(e) => setComposer(e.target.value)}
               onKeyDown={handleComposerKeyDown}
-              placeholder="Tulis pesan untuk freelancer... (Enter kirim, Shift+Enter baris baru)"
+              placeholder={
+                isCustomerAccount || !isLoggedIn
+                  ? 'Tulis pesan untuk freelancer... (Enter kirim, Shift+Enter baris baru)'
+                  : 'Tulis balasan di proyek ini... (Enter kirim, Shift+Enter baris baru)'
+              }
             />
             <div className="tbc-composer-foot">
               <span className="text-[12px] text-[#475569]">

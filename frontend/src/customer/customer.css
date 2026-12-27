@@ -654,7 +654,58 @@
   margin-top: 4px;
 }
 
-.tbc-textarea-compact {
+.tbc-msg-entry {
+  display: grid;
+  gap: 10px;
+}
+
+.tbc-date-sep {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  margin-block: 2px;
+}
+
+.tbc-date-sep::before,
+.tbc-date-sep::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: #e2e8f0;
+}
+
+.tbc-msg-row-in {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  justify-self: start;
+  max-width: 90%;
+}
+
+.tbc-msg-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 10.5px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  margin-bottom: 2px;
+}
+
+.tbc-msg-inner {
+  display: grid;
+  gap: 4px;
+}
+
+.tbc-textarea.tbc-textarea-compact {
   min-height: 60px;
   resize: none;
 }

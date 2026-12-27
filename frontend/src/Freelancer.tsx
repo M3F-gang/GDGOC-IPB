@@ -330,9 +330,9 @@ export default function Freelancer() {
       {section === 'chat' && <section className="fl-card">
         <div className="fl-chat-head">
           <div className="fl-chat-title-group">
-            <h2>{usingLiveChat ? `Chat Live (#${resolvedApiProjectId})` : `Chat: ${activeProject.client}`}</h2>
+            <h2>{usingLiveChat ? `Chat Proyek (#${resolvedApiProjectId})` : `Chat: ${activeProject.client}`}</h2>
             <span className={usingLiveChat ? 'fl-live-pill is-live' : 'fl-live-pill'}>
-              {usingLiveChat ? 'MySQL Live' : 'Simulasi'}
+              {usingLiveChat ? 'Live' : 'Simulasi'}
             </span>
           </div>
           {usingLiveChat ? (
@@ -364,19 +364,22 @@ export default function Freelancer() {
             ) : (liveMessagesQuery.data ?? []).length === 0 ? (
               <p className="fl-sub">Belum ada pesan pada proyek ini. Tulis pesan pertama di bawah.</p>
             ) : (
-              (liveMessagesQuery.data ?? []).map(msg => (
-                <div key={msg.id} className={`fl-msg ${msg.sender_role === 'Pelanggan biasa' ? 'klien' : 'freelancer'}`}>
-                  <p>{msg.body}</p>
-                  <div className="fl-msg-foot">
-                    <small>{msg.sender_name} · {formatChatTime(msg.created_at)}</small>
-                    {msg.sender_role === 'Pelanggan biasa' && (
-                      <button type="button" className="fl-analyze-btn" onClick={() => setAnalyzedMsg(msg.body)}>
-                        Analisis AI
-                      </button>
-                    )}
+              (liveMessagesQuery.data ?? []).map(msg => {
+                const isSelf = msg.sender_id === account?.id
+                return (
+                  <div key={msg.id} className={`fl-msg ${isSelf ? 'freelancer' : 'klien'}`}>
+                    <p>{msg.body}</p>
+                    <div className="fl-msg-foot">
+                      <small>{isSelf ? `${msg.sender_name} (Anda)` : msg.sender_name} · {formatChatTime(msg.created_at)}</small>
+                      {!isSelf && (
+                        <button type="button" className="fl-analyze-btn" onClick={() => setAnalyzedMsg(msg.body)}>
+                          Analisis AI
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))
+                )
+              })
             )
           ) : (
             activeProject.messages.map(msg => (
