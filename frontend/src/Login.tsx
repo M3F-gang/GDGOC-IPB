@@ -36,16 +36,38 @@ export default function Login() {
   }
 
   return <div className="auth">
-    <header className="auth-header flex items-center justify-between gap-3 self-start pb-4">
+    <header className="auth-header flex items-center justify-between gap-3 self-start pb-2">
       <Link to="/" className="label">TrustBridge</Link>
-      {!profile && !isPending && <Button disabled={busy} className="h-auto font-extrabold"
-        onClick={() => choose(role === 'Freelancer' ? 'Pelanggan biasa' : 'Freelancer')}>
-        {role === 'Freelancer' ? 'Daftar sebagai pelanggan' : 'Daftar sebagai freelancer'}
-      </Button>}
     </header>
     <main className="mx-auto w-full max-w-lg min-w-0">
       <div className="auth-panel" ref={panel} tabIndex={-1} aria-labelledby="auth-title">
         {profile && <Link to="/" className="inline-flex items-center gap-2"><ArrowLeft size="1em" aria-hidden />Beranda</Link>}
+        {role && (
+          <div className="role-switch" role="radiogroup" aria-label="Pilih peran akun">
+            <span
+              className={role === 'Freelancer' ? 'role-switch-thumb is-right' : 'role-switch-thumb'}
+              aria-hidden="true"
+            />
+            <button
+              type="button"
+              role="radio"
+              aria-checked={role === 'Pelanggan biasa'}
+              className={role === 'Pelanggan biasa' ? 'role-switch-btn active' : 'role-switch-btn'}
+              onClick={() => choose('Pelanggan biasa')}
+            >
+              Pelanggan
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={role === 'Freelancer'}
+              className={role === 'Freelancer' ? 'role-switch-btn active' : 'role-switch-btn'}
+              onClick={() => choose('Freelancer')}
+            >
+              Freelancer
+            </button>
+          </div>
+        )}
         <h1 id="auth-title">{title}</h1>
         {isPending ? <p role="status">Memuat profil…</p> : profile ? <>
           <p>{profile.email}</p><p>{profile.role}</p>
