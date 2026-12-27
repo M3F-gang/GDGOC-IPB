@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { formatRupiah } from '../data'
 import type { CustomerProjectState, MilestoneStatus } from '../types'
+import ProjectProgressStepper from './ProjectProgressStepper'
 
 type Props = {
   project: CustomerProjectState
@@ -28,11 +29,16 @@ export default function ProjectApprovalTab({
     milestoneId: string
     kind: 'revisi' | 'sengketa'
   } | null>(null)
+  const [refTab, setRefTab] = useState<'klausul' | 'riwayat'>('klausul')
   const [reasonText, setReasonText] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const [feedback, setFeedback] = useState('')
 
   const remainingRevisions = Math.max(0, project.revisionQuota - project.revisionsUsed)
+  const approvedValue = project.milestones
+    .filter((m) => m.status === 'Disetujui')
+    .reduce((sum, m) => sum + m.amount, 0)
+  const remainingValue = Math.max(0, project.baseValue + project.approvedAddonValue - approvedValue)
 
   function handleSubmitAction(event: FormEvent) {
     event.preventDefault()
@@ -56,18 +62,22 @@ export default function ProjectApprovalTab({
 
   return (
     <div className="grid gap-4">
+      <ProjectProgressStepper project={project} />
       {feedback && <p role="status" className="tbc-notice-ok">{feedback}</p>}
 
-      <div className="tbc-split">
-        <section className="tbc-ledger" aria-labelledby="milestone-heading">
-          <div className="tbc-surface-head">
-            <div>
+      <div className="tbc-split tbc-milestone-split">
+        <section className="tbc-ledger tbc-card-flex" aria-labelledby="milestone-heading">
+          <div className="tbc-surface-head tbc-head-aligned">
+            <div className="tbc-head-row">
               <h2 id="milestone-heading">Daftar milestone</h2>
-              <p>Dana simulasi hanya dilepas setelah Anda menyetujui bukti hasil kerja.</p>
+              <span className="tbc-status tbc-status-muted">
+                {project.milestones.length} tahap
+              </span>
             </div>
+            <p>Dana simulasi dilepas hanya setelah Anda menyetujui bukti hasil kerja.</p>
           </div>
 
-          <div>
+          <div className="tbc-grow">
             {project.milestones.map((m) => (
               <article className="tbc-row-divider" key={m.id}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -207,49 +217,65 @@ export default function ProjectApprovalTab({
               </article>
             ))}
           </div>
+
+          <div className="tbc-milestone-summary-bar">
+            <span>Sudah dilepas (simulasi): <strong>{formatRupiah(approvedValue)}</strong></span>
+            <span>Sisa proyek: <strong>{formatRupiah(remainingValue)}</strong></span>
+          </div>
         </section>
 
-        <div className="grid gap-5">
-          <section className="tbc-surface" aria-labelledby="clauses-heading">
-            <div className="tbc-surface-head">
-              <div>
-                <h2 id="clauses-heading">Klausul kesepakatan ({project.agreementVersion})</h2>
-                <p>Acuan bersama untuk membedakan revisi dari pekerjaan tambahan.</p>
-              </div>
-            </div>
-            <div>
-              {project.clauses.map((clause) => (
-                <div className="tbc-row-divider gap-1" key={clause.id}>
-                  <strong className="text-[13px] text-[#08497b]">
-                    {clause.code}: {clause.title}
-                  </strong>
-                  <p className="m-0 text-[13px] text-[#334155]">{clause.detail}</p>
-                </div>
-              ))}
-            </div>
-          </section>
+        <aside className="tbc-surface tbc-card-flex" aria-label="Klausul dan riwayat persetujuan">
+          <div className="tbc-ref-tabs" role="tablist" aria-label="Referensi kesepakatan">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={refTab === 'klausul'}
+              className={refTab === 'klausul' ? 'tbc-ref-tab is-active' : 'tbc-ref-tab'}
+              onClick={() => setRefTab('klausul')}
+            >
+              Klausul ({project.clauses.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={refTab === 'riwayat'}
+              className={refTab === 'riwayat' ? 'tbc-ref-tab is-active' : 'tbc-ref-tab'}
+              onClick={() => setRefTab('riwayat')}
+            >
+              Riwayat ({project.approvals.length})
+            </button>
+          </div>
 
-          <section className="tbc-surface" aria-labelledby="history-heading">
-            <div className="tbc-surface-head">
+          <div className="tbc-ref-body">
+            {refTab === 'klausul' ? (
               <div>
-                <h2 id="history-heading">Riwayat persetujuan</h2>
-                <p>Tidak ditimpa oleh perubahan versi berikutnya.</p>
-              </div>
-            </div>
-            <ol className="tbc-timeline">
-              {project.approvals.map((ev) => (
-                <li key={ev.id}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <strong className="text-[#0f172a]">{ev.actor}</strong>
-                    <span className="tbc-status tbc-status-muted">{ev.version}</span>
-                    <span className="text-[11.5px] text-[#475569]">{ev.timestamp}</span>
+                {project.clauses.map((clause) => (
+                  <div className="tbc-row-divider gap-1" key={clause.id}>
+                    <strong className="text-[13px] text-[#08497b]">
+                      {clause.code}: {clause.title}
+                    </strong>
+                    <p className="m-0 text-[13px] leading-relaxed text-[#334155]">
+                      {clause.detail}
+                    </p>
                   </div>
-                  <span className="text-[#334155]">{ev.action}</span>
-                </li>
-              ))}
-            </ol>
-          </section>
-        </div>
+                ))}
+              </div>
+            ) : (
+              <ol className="tbc-timeline">
+                {project.approvals.map((ev) => (
+                  <li key={ev.id}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="text-[#0f172a]">{ev.actor}</strong>
+                      <span className="tbc-status tbc-status-muted">{ev.version}</span>
+                      <span className="text-[11.5px] text-[#475569]">{ev.timestamp}</span>
+                    </div>
+                    <span className="text-[#334155]">{ev.action}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </aside>
       </div>
     </div>
   )

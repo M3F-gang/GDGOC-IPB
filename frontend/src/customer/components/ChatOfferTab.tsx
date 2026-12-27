@@ -4,7 +4,6 @@ import type { CustomerProjectState } from '../types'
 
 type Props = {
   project: CustomerProjectState
-  onToggleConsent: (accepted: boolean) => void
   onSendMessage: (text: string) => void
   onToggleOfferItem: (id: string) => void
   onApproveOffer: () => void
@@ -14,7 +13,6 @@ type Props = {
 
 export default function ChatOfferTab({
   project,
-  onToggleConsent,
   onSendMessage,
   onToggleOfferItem,
   onApproveOffer,
@@ -59,32 +57,17 @@ export default function ChatOfferTab({
       {feedback && <p role="status" className="tbc-notice-ok">{feedback}</p>}
       {errorMsg && <p role="alert" className="tbc-notice-err">{errorMsg}</p>}
 
-      <div className="tbc-consent-bar">
-        <span>
-          Chat dalam aplikasi dibaca agen AI untuk memeriksa kesepakatan dan menandai kata ambigu. Keputusan tetap milik Anda.
-        </span>
-        <label className="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap font-bold text-[#08497b]">
-          <input
-            type="checkbox"
-            checked={project.agentConsentAccepted}
-            onChange={(e) => onToggleConsent(e.target.checked)}
-            className="h-4 w-4 accent-[#0b5b98]"
-          />
-          Setuju dibaca agen
-        </label>
-      </div>
-
-      <div className="tbc-split">
-        <section className="tbc-surface" aria-labelledby="chat-heading">
-          <div className="tbc-surface-head">
-            <div>
+      <div className="tbc-split tbc-split-chat">
+        <section className="tbc-surface tbc-card-flex" aria-labelledby="chat-heading">
+          <div className="tbc-surface-head tbc-head-aligned">
+            <div className="tbc-head-row">
               <h2 id="chat-heading">Percakapan proyek</h2>
-              <p>Semua permintaan tercatat dalam satu alur agar mudah ditelusuri.</p>
+              <span className="tbc-status tbc-status-muted">{project.messages.length} pesan</span>
             </div>
-            <span className="tbc-status tbc-status-muted">{project.messages.length} pesan</span>
+            <p>Semua permintaan tercatat dalam satu alur agar mudah ditelusuri.</p>
           </div>
 
-          <div className="tbc-chat-body" aria-live="polite">
+          <div className="tbc-chat-body tbc-grow" aria-live="polite">
             {project.messages.length === 0 ? (
               <p className="text-[13px] text-[#475569]">
                 Belum ada percakapan. Kirim pesan pertama melalui kolom di bawah.
@@ -100,8 +83,8 @@ export default function ChatOfferTab({
                   </span>
                   <p className="tbc-msg-text">{msg.text}</p>
                   {msg.ambiguousPhrases.length > 0 && (
-                    <div className="tbc-notice-warn">
-                      Kata ambigu terdeteksi: {msg.ambiguousPhrases.join(', ')}. Perjelas rincian fitur sebelum disepakati.
+                    <div className="tbc-notice-warn tbc-msg-warn">
+                      Kata ambigu: <strong>{msg.ambiguousPhrases.join(', ')}</strong>. Perjelas rincian fitur sebelum disepakati.
                     </div>
                   )}
                 </div>
@@ -110,16 +93,19 @@ export default function ChatOfferTab({
           </div>
 
           <form className="tbc-chat-composer" onSubmit={handleSendChat}>
-            <label className="tbc-label">
-              Kirim pesan sebagai pelanggan
-              <textarea
-                className="tbc-textarea"
-                value={composer}
-                onChange={(e) => setComposer(e.target.value)}
-                placeholder="Contoh: Saya setuju tambah dashboard admin dulu, pembayaran online menyusul."
-              />
+            <label className="sr-only" htmlFor="chat-composer-input">
+              Tulis pesan untuk freelancer
             </label>
-            <div className="flex justify-end">
+            <textarea
+              id="chat-composer-input"
+              className="tbc-textarea tbc-textarea-compact"
+              rows={2}
+              value={composer}
+              onChange={(e) => setComposer(e.target.value)}
+              placeholder="Tulis pesan untuk freelancer..."
+            />
+            <div className="tbc-composer-foot">
+              <span className="text-[12px] text-[#475569]">Terkirim sebagai pelanggan</span>
               <button type="submit" className="tbc-btn tbc-btn-cobalt">
                 Kirim pesan
               </button>
@@ -127,33 +113,33 @@ export default function ChatOfferTab({
           </form>
         </section>
 
-        <section className="tbc-ledger" aria-labelledby="offer-heading">
-          <div className="tbc-surface-head">
-            <div>
-              <h2 id="offer-heading">Lembar penawaran tambahan (v{project.offerVersion})</h2>
-              <p>Centang fitur yang Anda setujui. Nilai proyek tidak berubah tanpa izin Anda.</p>
+        <section className="tbc-ledger tbc-card-flex" aria-labelledby="offer-heading">
+          <div className="tbc-surface-head tbc-head-aligned">
+            <div className="tbc-head-row">
+              <h2 id="offer-heading">Penawaran tambahan (v{project.offerVersion})</h2>
+              <span
+                className={
+                  project.offerStatus === 'Menunggu persetujuan Anda'
+                    ? 'tbc-status tbc-status-warn'
+                    : project.offerStatus === 'Ditolak'
+                      ? 'tbc-status tbc-status-danger'
+                      : 'tbc-status tbc-status-ok'
+                }
+              >
+                {project.offerStatus === 'Menunggu persetujuan Anda' ? 'Menunggu' : project.offerStatus}
+              </span>
             </div>
-            <span
-              className={
-                project.offerStatus === 'Menunggu persetujuan Anda'
-                  ? 'tbc-status tbc-status-warn'
-                  : project.offerStatus === 'Ditolak'
-                    ? 'tbc-status tbc-status-danger'
-                    : 'tbc-status tbc-status-ok'
-              }
-            >
-              {project.offerStatus}
-            </span>
+            <p>Pilih fitur tambahan yang ingin Anda setujui.</p>
           </div>
 
-          <div className="tbc-ledger-list">
+          <div className="tbc-ledger-list tbc-grow">
             {project.offerItems.map((item) => (
               <div
                 key={item.id}
                 className={item.selected ? 'tbc-ledger-row is-selected' : 'tbc-ledger-row'}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <label className="flex cursor-pointer items-center gap-2.5">
+                <div className="tbc-offer-top">
+                  <label className="tbc-offer-check">
                     <input
                       type="checkbox"
                       checked={item.selected}
@@ -161,16 +147,16 @@ export default function ChatOfferTab({
                       onChange={() => onToggleOfferItem(item.id)}
                       className="h-4 w-4 accent-[#0b5b98]"
                     />
-                    <span className="text-[14px] font-extrabold text-[#0f172a]">{item.label}</span>
+                    <span className="tbc-offer-title">{item.label}</span>
                   </label>
-                  <strong className="text-[14px] font-extrabold text-[#0f172a]">
+                  <strong className="tbc-offer-price">
                     {formatRupiah(item.price)}
                   </strong>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 pl-6">
-                  <span className="tbc-status tbc-status-muted">{item.clauseRef}</span>
-                  <span className="text-[12.5px] text-[#475569]">{item.reason}</span>
-                </div>
+                <p className="tbc-offer-desc">
+                  <span className="tbc-inline-clause">{item.clauseRef}</span>
+                  {item.reason}
+                </p>
               </div>
             ))}
           </div>
@@ -182,16 +168,21 @@ export default function ChatOfferTab({
               </span>
               <span className="tbc-total-amount">{formatRupiah(selectedTotal)}</span>
             </div>
-            <p className="m-0 text-[12.5px] text-[#475569]">
-              Proyeksi nilai proyek jika disetujui:{' '}
-              <strong className="text-[#0f172a]">{formatRupiah(project.baseValue + selectedTotal)}</strong>
-            </p>
-            <div className="flex flex-wrap gap-2">
+            <div className="tbc-total-sub">
+              <span>Proyeksi nilai proyek</span>
+              <strong>{formatRupiah(project.baseValue + selectedTotal)}</strong>
+            </div>
+            <div className="tbc-offer-actions">
               {!offerLocked && (
-                <>
-                  <button type="button" className="tbc-btn tbc-btn-primary" onClick={handleApprove}>
-                    Setujui pilihan ini
-                  </button>
+                <button type="button" className="tbc-btn tbc-btn-primary tbc-btn-full" onClick={handleApprove}>
+                  Setujui pilihan ini
+                </button>
+              )}
+              <div className={offerLocked ? 'tbc-offer-secondary-single' : 'tbc-offer-secondary'}>
+                <button type="button" className="tbc-btn tbc-btn-secondary" onClick={onOpenPdfPreview}>
+                  Pratinjau PDF
+                </button>
+                {!offerLocked && (
                   <button
                     type="button"
                     className="tbc-btn tbc-btn-danger"
@@ -203,11 +194,8 @@ export default function ChatOfferTab({
                   >
                     Tolak
                   </button>
-                </>
-              )}
-              <button type="button" className="tbc-btn tbc-btn-secondary" onClick={onOpenPdfPreview}>
-                Pratinjau PDF
-              </button>
+                )}
+              </div>
             </div>
           </div>
         </section>
