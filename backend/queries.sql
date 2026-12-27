@@ -7,7 +7,7 @@ SELECT u.id,u.role FROM users u JOIN google_accounts g ON g.user_id=u.id WHERE g
 -- name: LinkGoogle :exec
 INSERT INTO google_accounts(subject,user_id) VALUES (?,?);
 -- name: NewSession :exec
-INSERT INTO sessions(digest,user_id,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 7 DAY));
+INSERT INTO sessions(digest,user_id,expires_at) VALUES (?,?,TIMESTAMPADD(DAY,sqlc.arg(days),UTC_TIMESTAMP()));
 -- name: EndSession :exec
 DELETE FROM sessions WHERE digest=? OR expires_at<=UTC_TIMESTAMP();
 -- name: Profile :one
@@ -21,7 +21,14 @@ SELECT p.* FROM projects p JOIN members m ON p.id=m.project_id WHERE m.project_i
 -- name: MyProjects :many
 SELECT p.* FROM projects p JOIN members m ON p.id=m.project_id WHERE m.user_id=? ORDER BY p.id DESC;
 -- name: Freelancer :one
-SELECT id FROM users WHERE email=? AND role='Freelancer';
+SELECT u.id FROM users u JOIN freelancer_profiles f ON f.user_id=u.id WHERE u.email=? AND u.role='Freelancer';
+-- name: FreelancerProfileFor :one
+SELECT * FROM freelancer_profiles WHERE user_id=?;
+-- name: SaveFreelancerProfile :exec
+INSERT INTO freelancer_profiles(user_id,display_name,skills,rate,description,portfolio_url)
+VALUES (?,?,?,?,?,?)
+ON DUPLICATE KEY UPDATE display_name=VALUES(display_name),skills=VALUES(skills),
+rate=VALUES(rate),description=VALUES(description),portfolio_url=VALUES(portfolio_url);
 -- name: Enqueue :execlastid
 INSERT INTO analyses(project_id,brief) VALUES (?,?);
 -- name: Progress :one

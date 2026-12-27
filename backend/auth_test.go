@@ -71,7 +71,7 @@ func (d *sessionDigest) Match(v driver.Value) bool {
 func expectSession(mock sqlmock.Sqlmock, old string) *sessionDigest {
 	var stored sessionDigest
 	mock.ExpectExec("DELETE FROM sessions").WithArgs(digest(old)).WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectExec("INSERT INTO sessions").WithArgs(&stored, 7).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO sessions").WithArgs(&stored, 7, 7).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 	return &stored
 }
@@ -125,6 +125,9 @@ func TestLoginAndLogout(t *testing.T) {
 				}
 				mock.ExpectQuery("name: Profile").WithArgs(digest(session.Value)).
 					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "email", "role"}).AddRow(7, "QA", "qa@example.com", tc.role))
+				if tc.role == "Freelancer" && path == "/api/me" {
+					mock.ExpectQuery("name: FreelancerProfileFor").WithArgs(7).WillReturnRows(sqlmock.NewRows([]string{"user_id"}))
+				}
 				w := request(t, h, "GET", path, "", session, status)
 				if status == 200 {
 					var profile db.ProfileRow

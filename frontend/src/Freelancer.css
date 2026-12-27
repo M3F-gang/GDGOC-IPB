@@ -18,6 +18,7 @@
 .fl-role-tag { font-size: .75rem; background: rgba(255,255,255,.18); padding: .2rem .55rem; border-radius: 999px }
 
 .fl-profile-box {
+  overflow-wrap: anywhere;
   background: rgba(255,255,255,.1);
   padding: .9rem;
   border-radius: .65rem;
@@ -26,6 +27,7 @@
 }
 .fl-profile-box small { opacity: .88; font-size: .82rem }
 .fl-edit-btn {
+  text-align: center;
   margin-top: .4rem;
   background: rgba(255,255,255,.2);
   color: white;
@@ -33,9 +35,7 @@
   font-size: .8rem;
   border-radius: .4rem;
 }
-.fl-profile-form { display: grid; gap: .5rem }
-.fl-profile-form label { font-size: .78rem; display: grid; gap: .2rem }
-.fl-profile-form input { padding: .35rem .5rem; font-size: .85rem }
+.fl-edit-btn:hover { color: white; text-decoration: underline }
 
 .fl-nav { display: grid; gap: .4rem }
 .fl-nav button {

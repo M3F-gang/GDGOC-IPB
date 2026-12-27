@@ -73,6 +73,7 @@ func (a api) googleLogin(c *gin.Context) {
 	var in struct {
 		Credential string `binding:"required,max=16384"`
 		Password   string
+		Remember   bool
 	}
 	if !bind(c, &in) {
 		return
@@ -103,7 +104,7 @@ func (a api) googleLogin(c *gin.Context) {
 	if errors.Is(err, sql.ErrNoRows) {
 		id, ok := linkCustomer(c, q, token.Subject, identity, in.Password)
 		if ok {
-			startSession(c, tx, id)
+			startSession(c, tx, id, in.Remember)
 		}
 		return
 	}
@@ -114,7 +115,7 @@ func (a api) googleLogin(c *gin.Context) {
 		fail(c, 403, "Login Google hanya tersedia untuk pelanggan.")
 		return
 	}
-	startSession(c, tx, u.ID)
+	startSession(c, tx, u.ID, in.Remember)
 }
 
 func linkCustomer(c *gin.Context, q *db.Queries, subject string, identity googleIdentity, password string) (int64, bool) {

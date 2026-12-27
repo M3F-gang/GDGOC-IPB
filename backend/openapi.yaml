@@ -10,6 +10,20 @@
     }
   ],
   "components": {
+    "schemas": {
+      "FreelancerProfile": {
+        "type": "object",
+        "required": ["skills", "rate", "description", "portfolio_url"],
+        "properties": {
+          "user_id": { "type": "integer", "format": "int64", "readOnly": true },
+          "display_name": { "type": "string", "maxLength": 32 },
+          "skills": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "rate": { "type": "integer", "minimum": 1, "maximum": 4294967295, "description": "Tarif dasar per fitur dalam rupiah" },
+          "description": { "type": "string", "minLength": 20, "maxLength": 1000 },
+          "portfolio_url": { "type": "string", "format": "uri", "pattern": "^https?://", "maxLength": 2048 }
+        }
+      }
+    },
     "securitySchemes": {
       "session": {
         "type": "apiKey",
@@ -174,6 +188,7 @@
                 "required": ["credential"],
                 "properties": {
                   "credential": { "type": "string", "description": "ID token dari Google Identity Services" },
+                  "remember": { "type": "boolean", "default": false, "description": "Perpanjang sesi hingga 30 hari" },
                   "password": { "type": "string", "format": "password", "description": "Kata sandi TrustBridge saat menautkan akun pelanggan lama" }
                 }
               }
@@ -206,6 +221,7 @@
                   "password"
                 ],
                 "properties": {
+                  "remember": { "type": "boolean", "default": false, "description": "Perpanjang sesi hingga 30 hari" },
                   "email": {
                     "type": "string",
                     "format": "email"
@@ -275,6 +291,21 @@
         }
       }
     },
+    "/freelancer/profile": {
+      "put": {
+        "summary": "Lengkapi atau ubah profil freelancer yang sedang masuk",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FreelancerProfile" } } }
+        },
+        "responses": {
+          "204": { "description": "Profil tersimpan dan akses proyek langsung aktif" },
+          "400": { "description": "Isian belum valid" },
+          "401": { "description": "Sesi belum aktif" },
+          "403": { "description": "Khusus freelancer" }
+        }
+      }
+    },
     "/me": {
       "get": {
         "summary": "Profil",
@@ -304,11 +335,13 @@
                       "type": "string",
                       "format": "email"
                     },
-                    "role": {
+                      "freelancer": { "$ref": "#/components/schemas/FreelancerProfile" },
+                      "role": {
                       "type": "string",
                       "enum": [
                         "Pelanggan biasa",
-                        "Freelancer"
+                          "Freelancer",
+                          "Admin"
                       ]
                     }
                   }

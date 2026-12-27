@@ -16,6 +16,15 @@ type Analysis struct {
 	Result    string `json:"result"`
 }
 
+type FreelancerProfile struct {
+	UserID       int64  `json:"user_id"`
+	DisplayName  string `json:"display_name"`
+	Skills       string `json:"skills"`
+	Rate         uint32 `json:"rate"`
+	Description  string `json:"description"`
+	PortfolioUrl string `json:"portfolio_url"`
+}
+
 type GoogleAccount struct {
 	Subject string `json:"subject"`
 	UserID  int64  `json:"user_id"`

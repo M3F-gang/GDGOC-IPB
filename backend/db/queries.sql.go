@@ -93,7 +93,7 @@ func (q *Queries) FinishAnalysis(ctx context.Context, arg FinishAnalysisParams) 
 }
 
 const freelancer = `-- name: Freelancer :one
-SELECT id FROM users WHERE email=? AND role='Freelancer'
+SELECT u.id FROM users u JOIN freelancer_profiles f ON f.user_id=u.id WHERE u.email=? AND u.role='Freelancer'
 `
 
 func (q *Queries) Freelancer(ctx context.Context, email string) (int64, error) {
@@ -101,6 +101,24 @@ func (q *Queries) Freelancer(ctx context.Context, email string) (int64, error) {
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const freelancerProfileFor = `-- name: FreelancerProfileFor :one
+SELECT user_id, display_name, skills, rate, description, portfolio_url FROM freelancer_profiles WHERE user_id=?
+`
+
+func (q *Queries) FreelancerProfileFor(ctx context.Context, userID int64) (FreelancerProfile, error) {
+	row := q.db.QueryRowContext(ctx, freelancerProfileFor, userID)
+	var i FreelancerProfile
+	err := row.Scan(
+		&i.UserID,
+		&i.DisplayName,
+		&i.Skills,
+		&i.Rate,
+		&i.Description,
+		&i.PortfolioUrl,
+	)
+	return i, err
 }
 
 const googleAccount = `-- name: GoogleAccount :one
@@ -161,16 +179,17 @@ func (q *Queries) MyProjects(ctx context.Context, userID int64) ([]Project, erro
 }
 
 const newSession = `-- name: NewSession :exec
-INSERT INTO sessions(digest,user_id,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 7 DAY))
+INSERT INTO sessions(digest,user_id,expires_at) VALUES (?,?,TIMESTAMPADD(DAY,?,UTC_TIMESTAMP()))
 `
 
 type NewSessionParams struct {
 	Digest []byte `json:"digest"`
 	UserID int64  `json:"user_id"`
+	Days   int32  `json:"days"`
 }
 
 func (q *Queries) NewSession(ctx context.Context, arg NewSessionParams) error {
-	_, err := q.db.ExecContext(ctx, newSession, arg.Digest, arg.UserID)
+	_, err := q.db.ExecContext(ctx, newSession, arg.Digest, arg.UserID, arg.Days)
 	return err
 }
 
@@ -272,4 +291,32 @@ func (q *Queries) Register(ctx context.Context, arg RegisterParams) (int64, erro
 		return 0, err
 	}
 	return result.LastInsertId()
+}
+
+const saveFreelancerProfile = `-- name: SaveFreelancerProfile :exec
+INSERT INTO freelancer_profiles(user_id,display_name,skills,rate,description,portfolio_url)
+VALUES (?,?,?,?,?,?)
+ON DUPLICATE KEY UPDATE display_name=VALUES(display_name),skills=VALUES(skills),
+rate=VALUES(rate),description=VALUES(description),portfolio_url=VALUES(portfolio_url)
+`
+
+type SaveFreelancerProfileParams struct {
+	UserID       int64  `json:"user_id"`
+	DisplayName  string `json:"display_name"`
+	Skills       string `json:"skills"`
+	Rate         uint32 `json:"rate"`
+	Description  string `json:"description"`
+	PortfolioUrl string `json:"portfolio_url"`
+}
+
+func (q *Queries) SaveFreelancerProfile(ctx context.Context, arg SaveFreelancerProfileParams) error {
+	_, err := q.db.ExecContext(ctx, saveFreelancerProfile,
+		arg.UserID,
+		arg.DisplayName,
+		arg.Skills,
+		arg.Rate,
+		arg.Description,
+		arg.PortfolioUrl,
+	)
+	return err
 }

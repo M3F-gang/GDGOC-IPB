@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useAccountAction, useProfile } from './accounts'
 import {
   formatChatTime,
@@ -20,12 +21,6 @@ interface OpenProject {
   deadline: string
   revisionsTotal: number
   scope: string
-}
-
-interface FreelancerProfile {
-  name: string
-  skills: string
-  rate: number
 }
 
 interface Milestone {
@@ -132,13 +127,7 @@ export default function Freelancer() {
   const { data: account } = useProfile()
   const accountAction = useAccountAction()
   const [section, setSection] = useState<Section>('proyek')
-  const [editingProfile, setEditingProfile] = useState(false)
-  const [flProfile, setFlProfile] = useState<FreelancerProfile>({
-    name: '',
-    skills: 'React, TypeScript, UI Web',
-    rate: 500000,
-  })
-  const displayName = flProfile.name || account?.name || 'Freelancer Demo'
+  const flProfile = account?.freelancer
 
   const [projects, setProjects] = useState<Project[]>(initialProjects)
   const [openProjects, setOpenProjects] = useState<OpenProject[]>(openProjectsData)
@@ -168,11 +157,6 @@ export default function Freelancer() {
   }, [section, displayedMessageCount, resolvedApiProjectId])
 
   const activeProject = projects.find(p => p.id === activeId) || projects[0]
-
-  function saveProfile(e: FormEvent) {
-    e.preventDefault()
-    setEditingProfile(false)
-  }
 
   function submitProof(e: FormEvent, milestoneId: number) {
     e.preventDefault()
@@ -228,6 +212,7 @@ export default function Freelancer() {
   const totalReleased = projects.flatMap(p => p.milestones).filter(m => m.status === 'Disetujui').reduce((s, m) => s + m.amount, 0)
   const totalEscrow = projects.flatMap(p => p.milestones).filter(m => m.status !== 'Disetujui').reduce((s, m) => s + m.amount, 0)
 
+  if (!flProfile) return null
   return <div className="fl-layout">
     <aside className="fl-sidebar">
       <div className="fl-side-top">
@@ -236,21 +221,10 @@ export default function Freelancer() {
       </div>
 
       <div className="fl-profile-box">
-        {editingProfile ? (
-          <form onSubmit={saveProfile} className="fl-profile-form">
-            <label>Nama<input value={displayName} onChange={e => setFlProfile({ ...flProfile, name: e.target.value })} required /></label>
-            <label>Keahlian<input value={flProfile.skills} onChange={e => setFlProfile({ ...flProfile, skills: e.target.value })} required /></label>
-            <label>Tarif Fitur (Rp)<input type="number" value={flProfile.rate} onChange={e => setFlProfile({ ...flProfile, rate: Number(e.target.value) || 0 })} required /></label>
-            <button type="submit">Simpan</button>
-          </form>
-        ) : (
-          <>
-            <strong>{displayName}</strong>
-            <small>{flProfile.skills}</small>
-            <small>Tarif dasar: {formatRp(flProfile.rate)}</small>
-            <button type="button" className="fl-edit-btn" onClick={() => setEditingProfile(true)}>Edit Profil</button>
-          </>
-        )}
+        <strong>{flProfile.display_name}</strong>
+        <small>{flProfile.skills}</small>
+        <small>Tarif dasar: {formatRp(flProfile.rate)}</small>
+        <Link className="fl-edit-btn" to="/freelancer/profil">Edit Profil</Link>
       </div>
 
       <nav className="fl-nav" aria-label="Navigasi Freelancer">

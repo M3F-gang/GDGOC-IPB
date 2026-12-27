@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google'
 import { useQuery } from '@tanstack/react-query'
 
@@ -7,6 +7,7 @@ type GoogleConfig = { enabled: false } | { enabled: true; clientId: string; nonc
 export default function CustomerGoogleLogin({ busy, onLogin }: { busy: boolean; onLogin: (credential: string) => void }) {
   const container = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState(false)
+  const [width, setWidth] = useState(0)
   const { data } = useQuery<GoogleConfig>({
     queryKey: ['google-login'],
     queryFn: async ({ signal }) => {
@@ -18,24 +19,30 @@ export default function CustomerGoogleLogin({ busy, onLogin }: { busy: boolean; 
     gcTime: 0,
     staleTime: Infinity,
   })
+  useLayoutEffect(() => {
+    if (!container.current) return
+    const observer = new ResizeObserver(([entry]) => {
+      setWidth(Math.min(400, Math.floor(entry.contentRect.width)))
+    })
+    observer.observe(container.current)
+    return () => observer.disconnect()
+  }, [data?.enabled, failed])
   if (!data?.enabled) return null
   if (failed) return <p role="alert">Google tidak dapat dimuat. Muat ulang halaman atau gunakan email dan kata sandi.</p>
   return (
-    <div className="mt-5 grid justify-items-center gap-3" ref={container} inert={busy}>
-      <div className="flex w-full items-center gap-3 text-sm font-medium text-slate-600">
-        <span className="h-px flex-1 bg-slate-200" />
-        Khusus pelanggan
-        <span className="h-px flex-1 bg-slate-200" />
-      </div>
+    <div className="entry-google" ref={container} inert={busy} aria-label="Google khusus pelanggan" role="group">
       <GoogleOAuthProvider clientId={data.clientId} locale="id" onScriptLoadError={() => setFailed(true)}>
-        <GoogleLogin
+        {width > 0 && <GoogleLogin
+          width={width}
+          size="large"
+          logo_alignment="center"
           nonce={data.nonce}
           text="continue_with"
           onSuccess={({ credential }) => {
             if (container.current && !busy && credential) onLogin(credential)
           }}
           onError={() => setFailed(true)}
-        />
+        />}
       </GoogleOAuthProvider>
     </div>
   )
