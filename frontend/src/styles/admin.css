@@ -118,6 +118,10 @@ html.tb-admin-active {
   .tb-fade-in {
     animation: tbFadeIn 180ms ease-out;
   }
+
+  .tb-live-dot {
+    animation: tbLivePulse 2s ease-in-out infinite;
+  }
 }
 
 @keyframes tbFadeIn {
@@ -128,5 +132,17 @@ html.tb-admin-active {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes tbLivePulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.92);
   }
 }

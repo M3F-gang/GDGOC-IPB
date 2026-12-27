@@ -68,6 +68,18 @@ export interface DailyTelemetryPoint {
   toolCallsCount: number
 }
 
+export interface RealtimeTelemetryPoint {
+  id: number
+  timeLabel: string
+  toolCallsPerMin: number
+  analysesPerMin: number
+  avgLatencySec: number
+}
+
+export type TelemetryMetricMode = 'activity' | 'latency'
+
+export type TelemetryIntervalMs = 1000 | 2000 | 5000
+
 export interface StackHealthItem {
   id: string
   component: string

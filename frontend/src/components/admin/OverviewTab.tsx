@@ -1,3 +1,4 @@
+import { RealtimeTelemetryChart } from '@/components/admin/RealtimeTelemetryChart'
 import { DAILY_TELEMETRY, STACK_HEALTH_ITEMS } from '@/data/admin-mock'
 import { formatRupiah, isAiFlagActive } from '@/lib/admin-format'
 import type { AiAnalysisItem } from '@/types/admin'
@@ -72,6 +73,8 @@ export function OverviewTab({
           <p className="mt-1 text-[12px] text-[#4B6584]">0 lolos tanpa izin</p>
         </article>
       </section>
+
+      <RealtimeTelemetryChart />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <section aria-labelledby="chart-title" className="tb-admin-card p-5">
