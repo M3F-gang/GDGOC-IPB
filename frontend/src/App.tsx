@@ -5,7 +5,8 @@ import Login from './Login'
 import Freelancer from './Freelancer'
 import CustomerPage from './customer/CustomerPage'
 import { AdminErrorBoundary } from './components/admin/AdminErrorBoundary'
-import { useProfile, type Role } from './accounts'
+import { accountHome, useProfile, type Role } from './accounts'
+import FreelancerSetup from './FreelancerSetup'
 
 const AdminPage = lazy(() => import('./pages/AdminPage'))
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage'))
@@ -19,12 +20,12 @@ function PageFallback({ label }: { label: string }) {
   )
 }
 
-function RequireRole({ allowed, children }: { allowed: Role[]; children: ReactNode }) {
+function RequireRole({ allowed, setup = false, children }: { allowed: Role[]; setup?: boolean; children: ReactNode }) {
   const { data: profile, isPending, isError } = useProfile()
   if (isPending) return <PageFallback label="Memeriksa sesi..." />
   if (isError || !profile) return <Navigate to={allowed.includes('Admin') ? '/admin/login' : '/login'} replace />
-  if (!allowed.includes(profile.role)) {
-    return <Navigate to={profile.role === 'Admin' ? '/admin' : profile.role === 'Freelancer' ? '/freelancer' : '/pelanggan'} replace />
+  if (!allowed.includes(profile.role) || (!setup && profile.role === 'Freelancer' && !profile.freelancer)) {
+    return <Navigate to={accountHome(profile)} replace />
   }
   return <>{children}</>
 }
@@ -52,6 +53,7 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/admin/login" element={<Login adminOnly />} />
       <Route path="/freelancer" element={<RequireRole allowed={['Freelancer']}><Freelancer /></RequireRole>} />
+      <Route path="/freelancer/profil" element={<RequireRole allowed={['Freelancer']} setup><FreelancerSetup /></RequireRole>} />
       <Route path="/pelanggan" element={<RequireRole allowed={['Pelanggan biasa']}><CustomerPage /></RequireRole>} />
       <Route
         path="/admin"

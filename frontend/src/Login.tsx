@@ -1,38 +1,77 @@
-﻿import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import gsap from 'gsap'
-import { ArrowLeft, LoaderCircle, LogOut } from 'lucide-react'
+import { Eye, EyeOff, LoaderCircle, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useAccountAction, useProfile, type Role } from './accounts'
-import './Login.css'
+import { accountHome, useAccountAction, useProfile } from './accounts'
+import CustomerGoogleLogin from './CustomerGoogleLogin'
+import AuthShell from './AuthShell'
+
+type Screen = 'login' | 'customer' | 'freelancer' | 'help' | 'link'
+
+const screens = {
+  login: ['Selamat datang kembali', 'Masuk ke akun TrustBridge Anda.'],
+  customer: ['Daftar sebagai pelanggan', 'Buat akun untuk memulai proyek bersama freelancer.'],
+  freelancer: ['Daftar sebagai freelancer', 'Langkah 1 dari 2 · Buat akun, lalu lengkapi profil jasa Anda.'],
+  help: ['Lupa kata sandi?', 'Jika akun pelanggan Anda sudah terhubung ke Google, gunakan Google untuk masuk.'],
+  link: ['Hubungkan akun Google', 'Email ini sudah terdaftar. Masukkan kata sandi TrustBridge sekali untuk menghubungkan kedua akun.'],
+}
+
+function PasswordField({ register, linking }: { register: boolean; linking: boolean }) {
+  const [visible, setVisible] = useState(false)
+  return <div>
+    <label htmlFor="entry-password">{linking ? 'Kata sandi TrustBridge' : 'Kata sandi'}</label>
+    <div className="entry-password">
+      <Input id="entry-password" name="password" type={visible ? 'text' : 'password'} minLength={8}
+        autoComplete={register ? 'new-password' : 'current-password'} required
+        placeholder={register ? 'Minimal 8 karakter' : 'Masukkan kata sandi'} />
+      <button type="button" onClick={() => setVisible(!visible)} aria-label={visible ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}>
+        {visible ? <EyeOff size={19} /> : <Eye size={19} />}
+      </button>
+    </div>
+  </div>
+}
 
 export default function Login({ adminOnly = false }: { adminOnly?: boolean }) {
   const { data: profile, isPending } = useProfile()
   const action = useAccountAction()
   const busy = action.isPending
-  const [role, setRole] = useState<Role | null>(null)
-  const panel = useRef<HTMLDivElement>(null)
-  const title = profile ? 'Profil saya' : adminOnly ? 'Masuk Admin' : role === 'Freelancer' ? 'Daftar sebagai freelancer' : role ? 'Daftar sebagai pelanggan' : 'Masuk'
+  const [screen, setScreen] = useState<Screen>('login')
+  const [remember, setRemember] = useState(false)
+  const [linkToken, setLinkToken] = useState('')
+  const register = screen === 'customer' || screen === 'freelancer'
+  const linking = screen === 'link'
+  const role = adminOnly ? 'Admin' : screen === 'freelancer' ? 'Freelancer' : screen === 'customer' ? 'Pelanggan biasa' : null
+  const title = profile ? 'Profil saya' : adminOnly ? 'Masuk Admin' : screens[screen][0]
+  const subtitle = !adminOnly && !profile ? screens[screen][1] : undefined
 
-  useLayoutEffect(() => {
-    document.title = title + ' | TrustBridge'
-    const media = gsap.matchMedia()
-    media.add('(prefers-reduced-motion: no-preference)', () => {
-      gsap.from(panel.current, { opacity: .5, y: 14, duration: .35, ease: 'power2.out' })
-    })
-    return () => media.revert()
-  }, [title])
+  function choose(next: Screen) {
+    action.reset()
+    if (next === 'customer' || next === 'freelancer') setRemember(false)
+    setLinkToken('')
+    setScreen(next)
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    action.mutate({ type: role && !adminOnly ? 'register' : 'login', data: new FormData(event.currentTarget), role: adminOnly ? 'Admin' : role, destination: adminOnly ? '/admin' : role === 'Freelancer' ? '/freelancer' : role ? '/pelanggan' : '/' })
+    const data = new FormData(event.currentTarget)
+    if (linking) {
+      action.mutate({ type: 'login/google', credential: linkToken, password: String(data.get('password')), remember })
+      return
+    }
+    action.mutate({ type: register ? 'register' : 'login', data, role, remember: !register && remember })
   }
 
-  function choose(next: Role | null) {
-    action.reset()
-    setRole(next)
-    panel.current?.focus()
+  function loginGoogle(credential: string) {
+    action.mutate({ type: 'login/google', credential, remember: !register && remember }, {
+      onError(error) {
+        if ('code' in error && error.code === 'password_required') {
+          action.reset()
+          setLinkToken(credential)
+          setScreen('link')
+        }
+      },
+    })
   }
 
   return <div className="auth">
@@ -88,9 +127,12 @@ export default function Login({ adminOnly = false }: { adminOnly?: boolean }) {
               {role ? 'Masuk' : 'Daftar'}
               </Button>}
           </p>
+          <button className="entry-alternative" disabled={busy} onClick={() => choose(screen === 'freelancer' ? 'customer' : 'freelancer')}>
+            Atau <span>daftar sebagai {screen === 'freelancer' ? 'pelanggan' : 'freelancer'}?</span>
+          </button>
         </>}
-        {action.error && <p role="alert" className="text-destructive">{action.error.message}</p>}
-      </div>
-    </main>
-  </div>
+      </div>}
+    </>}
+    {action.error && <p role="alert">{action.error.message}</p>}
+  </AuthShell>
 }

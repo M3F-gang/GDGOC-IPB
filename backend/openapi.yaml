@@ -10,6 +10,20 @@
     }
   ],
   "components": {
+    "schemas": {
+      "FreelancerProfile": {
+        "type": "object",
+        "required": ["skills", "rate", "description", "portfolio_url"],
+        "properties": {
+          "user_id": { "type": "integer", "format": "int64", "readOnly": true },
+          "display_name": { "type": "string", "maxLength": 32 },
+          "skills": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "rate": { "type": "integer", "minimum": 1, "maximum": 4294967295, "description": "Tarif dasar per fitur dalam rupiah" },
+          "description": { "type": "string", "minLength": 20, "maxLength": 1000 },
+          "portfolio_url": { "type": "string", "format": "uri", "pattern": "^https?://", "maxLength": 2048 }
+        }
+      }
+    },
     "securitySchemes": {
       "session": {
         "type": "apiKey",
@@ -136,6 +150,61 @@
         }
       }
     },
+    "/login/google": {
+      "get": {
+        "summary": "Mulai login Google untuk pelanggan",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Jika aktif, server menetapkan cookie tb_google selama 10 menit dan mengirim clientId serta nonce untuk Google Identity Services.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["enabled"],
+                  "properties": {
+                    "enabled": { "type": "boolean" },
+                    "clientId": { "type": "string" },
+                    "nonce": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Masuk atau daftar sebagai pelanggan dengan Google",
+        "security": [],
+        "parameters": [
+          { "in": "cookie", "name": "tb_google", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["credential"],
+                "properties": {
+                  "credential": { "type": "string", "description": "ID token dari Google Identity Services" },
+                  "remember": { "type": "boolean", "default": false, "description": "Perpanjang sesi hingga 30 hari" },
+                  "password": { "type": "string", "format": "password", "description": "Kata sandi TrustBridge saat menautkan akun pelanggan lama" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "Sesi pelanggan dibuat melalui cookie tb_session" },
+          "400": { "description": "Permintaan tidak valid" },
+          "401": { "description": "Token, nonce, email, atau kata sandi tidak valid" },
+          "403": { "description": "Akun bukan pelanggan" },
+          "409": { "description": "Kode password_required meminta konfirmasi kata sandi. Konflik lain menandakan akun sudah ditautkan." },
+          "503": { "description": "Login Google belum dikonfigurasi" }
+        }
+      }
+    },
     "/login": {
       "post": {
         "summary": "Masuk",
@@ -152,6 +221,7 @@
                   "password"
                 ],
                 "properties": {
+                  "remember": { "type": "boolean", "default": false, "description": "Perpanjang sesi hingga 30 hari" },
                   "email": {
                     "type": "string",
                     "format": "email"
@@ -221,6 +291,21 @@
         }
       }
     },
+    "/freelancer/profile": {
+      "put": {
+        "summary": "Lengkapi atau ubah profil freelancer yang sedang masuk",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FreelancerProfile" } } }
+        },
+        "responses": {
+          "204": { "description": "Profil tersimpan dan akses proyek langsung aktif" },
+          "400": { "description": "Isian belum valid" },
+          "401": { "description": "Sesi belum aktif" },
+          "403": { "description": "Khusus freelancer" }
+        }
+      }
+    },
     "/me": {
       "get": {
         "summary": "Profil",
@@ -250,11 +335,13 @@
                       "type": "string",
                       "format": "email"
                     },
-                    "role": {
+                      "freelancer": { "$ref": "#/components/schemas/FreelancerProfile" },
+                      "role": {
                       "type": "string",
                       "enum": [
                         "Pelanggan biasa",
-                        "Freelancer"
+                          "Freelancer",
+                          "Admin"
                       ]
                     }
                   }

@@ -51,6 +51,7 @@ func (a api) auth(c *gin.Context) {
 		Email    string `binding:"required,email,max=254"`
 		Password string `binding:"required,min=8"`
 		Role     string
+		Remember bool
 	}
 	if !bind(c, &in) {
 		return
@@ -104,14 +105,27 @@ func (a api) auth(c *gin.Context) {
 			return
 		}
 	}
+	startSession(c, tx, id, in.Remember && c.FullPath() == "/api/login")
+}
+
+func startSession(c *gin.Context, tx *sql.Tx, id int64, remember bool) {
+	days := int32(7)
+	if remember {
+		days = 30
+	}
+	ctx := c.Request.Context()
+	q := db.New(tx)
 	raw := make([]byte, 32)
 	rand.Read(raw)
 	token := hex.EncodeToString(raw)
 	old, _ := c.Cookie(cookie)
-	if failed(c, q.EndSession(ctx, digest(old))) || failed(c, q.NewSession(ctx, db.NewSessionParams{UserID: id, Digest: digest(token)})) || failed(c, tx.Commit()) {
+	if failed(c, q.EndSession(ctx, digest(old))) || failed(c, q.NewSession(ctx, db.NewSessionParams{UserID: id, Digest: digest(token), Days: days})) || failed(c, tx.Commit()) {
 		return
 	}
-	setCookie(c, token, 604800)
+	setCookie(c, token, int(days)*86400)
+	if _, err := c.Cookie(googleCookie); err == nil {
+		setGoogleCookie(c, "", -1)
+	}
 	c.Status(204)
 }
 func (a api) logout(c *gin.Context) {

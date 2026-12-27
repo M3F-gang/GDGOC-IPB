@@ -34,12 +34,6 @@ interface OpenProject {
   scope: string
 }
 
-interface FreelancerProfile {
-  name: string
-  skills: string
-  rate: number
-}
-
 interface Milestone {
   id: number
   title: string
@@ -145,13 +139,7 @@ export default function Freelancer() {
   const accountAction = useAccountAction()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [section, setSection] = useState<Section>('proyek')
-  const [editingProfile, setEditingProfile] = useState(false)
-  const [flProfile, setFlProfile] = useState<FreelancerProfile>({
-    name: '',
-    skills: 'React, TypeScript, UI Web',
-    rate: 500000,
-  })
-  const displayName = flProfile.name || account?.name || 'Freelancer Demo'
+  const flProfile = account?.freelancer
 
   const [projects, setProjects] = useState<Project[]>(initialProjects)
   const [openProjects, setOpenProjects] = useState<OpenProject[]>(openProjectsData)
@@ -181,11 +169,6 @@ export default function Freelancer() {
   }, [section, displayedMessageCount, resolvedApiProjectId])
 
   const activeProject = projects.find(p => p.id === activeId) || projects[0]
-
-  function saveProfile(e: FormEvent) {
-    e.preventDefault()
-    setEditingProfile(false)
-  }
 
   function submitProof(e: FormEvent, milestoneId: number) {
     e.preventDefault()

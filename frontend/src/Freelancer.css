@@ -37,6 +37,7 @@
 }
 .fl-profile-box small { color: #475569; font-size: .82rem }
 .fl-edit-btn {
+  text-align: center;
   margin-top: .4rem;
   background: #ffffff;
   color: #0369a1;

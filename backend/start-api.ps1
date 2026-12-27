@@ -2,7 +2,7 @@
 Set-Location $PSScriptRoot
 if (Test-Path .env) {
   foreach ($line in Get-Content .env -Encoding UTF8) {
-    if ($line -match '^\s*(MYSQL_DSN|COOKIE_SECURE)\s*=\s*(.+)$') {
+    if ($line -match '^\s*(MYSQL_DSN|COOKIE_SECURE|GOOGLE_CLIENT_ID)\s*=\s*(.+)$') {
       $key = $Matches[1]
       $value = $Matches[2].Trim().Trim('"').Trim("'")
       if (![Environment]::GetEnvironmentVariable($key)) {

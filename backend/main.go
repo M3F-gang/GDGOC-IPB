@@ -22,8 +22,9 @@ import (
 var files embed.FS
 
 type api struct {
-	pool *sql.DB
-	q    *db.Queries
+	pool   *sql.DB
+	q      *db.Queries
+	google *googleAuth
 }
 
 func main() {
@@ -55,45 +56,13 @@ func run() error {
 	if err = goose.UpContext(ctx, pool, "migrations"); err != nil {
 		return err
 	}
-	a := api{pool: pool, q: db.New(pool)}
+	a := api{pool: pool, q: db.New(pool), google: newGoogleAuth(os.Getenv("GOOGLE_CLIENT_ID"))}
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	finished := make(chan struct{})
 	go func() { defer close(finished); a.runWorker(workerCtx) }()
 	defer func() { stopWorker(); <-finished }()
 	gin.SetMode(gin.ReleaseMode)
-	r := gin.New()
-	r.Use(func(c *gin.Context) {
-		start := time.Now()
-		c.Next()
-		slog.Info("http", "method", c.Request.Method, "route", c.FullPath(), "status", c.Writer.Status(), "ms", time.Since(start).Milliseconds())
-	}, gin.CustomRecovery(func(c *gin.Context, _ any) { fail(c, 500, "Kesalahan server.") }))
-	spec, _ := files.ReadFile("openapi.yaml")
-	r.GET("/openapi.yaml", func(c *gin.Context) { c.Data(200, "application/yaml", spec) })
-	v := r.Group("/api")
-	v.GET("/health", func(c *gin.Context) {
-		if pool.PingContext(c.Request.Context()) != nil {
-			fail(c, 503, "Database offline")
-			return
-		}
-		c.JSON(200, gin.H{"ok": true})
-	})
-	v.POST("/register", a.auth)
-	v.POST("/login", a.auth)
-	v.POST("/admin/login", a.auth)
-	v.POST("/logout", a.logout)
-	secure := v.Group("", a.session)
-	secure.GET("/me", func(c *gin.Context) { c.JSON(200, user(c)) })
-	secure.GET("/admin/me", admin, func(c *gin.Context) { c.JSON(200, user(c)) })
-	secure.GET("/projects", a.list)
-	secure.POST("/projects", customer, a.create)
-	project := secure.Group("/projects/:id", a.member)
-	project.POST("/members", customer, a.invite)
-	project.GET("/pdf", a.pdf)
-	project.GET("/messages", a.listMessages)
-	project.POST("/messages", a.postMessage)
-	project.POST("/analyses", a.enqueue)
-	project.GET("/analyses/:job/events", a.events)
-	srv := http.Server{Addr: "127.0.0.1:8080", Handler: http.NewCrossOriginProtection().Handler(r), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	srv := http.Server{Addr: "127.0.0.1:8080", Handler: a.handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
 	done := make(chan error, 1)
 	go func() { done <- srv.ListenAndServe() }()
 	slog.Info("listening", "addr", srv.Addr)
@@ -105,4 +74,44 @@ func run() error {
 		defer stop()
 		return srv.Shutdown(shutdown)
 	}
+}
+
+func (a api) handler() http.Handler {
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		start := time.Now()
+		c.Next()
+		slog.Info("http", "method", c.Request.Method, "route", c.FullPath(), "status", c.Writer.Status(), "ms", time.Since(start).Milliseconds())
+	}, gin.CustomRecovery(func(c *gin.Context, _ any) { fail(c, 500, "Kesalahan server.") }))
+	spec, _ := files.ReadFile("openapi.yaml")
+	r.GET("/openapi.yaml", func(c *gin.Context) { c.Data(200, "application/yaml", spec) })
+	v := r.Group("/api")
+	v.GET("/health", func(c *gin.Context) {
+		if a.pool.PingContext(c.Request.Context()) != nil {
+			fail(c, 503, "Database offline")
+			return
+		}
+		c.JSON(200, gin.H{"ok": true})
+	})
+	v.POST("/register", a.auth)
+	v.POST("/login", a.auth)
+	v.GET("/login/google", a.googleConfig)
+	v.POST("/login/google", a.googleLogin)
+	v.POST("/admin/login", a.auth)
+	v.POST("/logout", a.logout)
+	secure := v.Group("", a.session)
+	secure.GET("/me", a.me)
+	secure.PUT("/freelancer/profile", a.saveFreelancerProfile)
+	secure.GET("/admin/me", admin, func(c *gin.Context) { c.JSON(200, user(c)) })
+	projects := secure.Group("/projects", a.requireCompleteProfile)
+	projects.GET("", a.list)
+	projects.POST("", customer, a.create)
+	project := projects.Group("/:id", a.member)
+	project.POST("/members", customer, a.invite)
+	project.GET("/pdf", a.pdf)
+	project.GET("/messages", a.listMessages)
+	project.POST("/messages", a.postMessage)
+	project.POST("/analyses", a.enqueue)
+	project.GET("/analyses/:job/events", a.events)
+	return http.NewCrossOriginProtection().Handler(r)
 }

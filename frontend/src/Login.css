@@ -1,10 +1,28 @@
-﻿.auth {
+.entry, .auth {
+  --entry-navy: #071e3d;
+  --entry-primary: #134074;
+  --entry-hover: #1d4e89;
+  --entry-teal: #006b82;
+  --entry-focus: #0096b4;
+  --entry-muted: #4b6584;
+  --entry-ink: #0b2545;
+  --entry-aqua: #4fd1e5;
+  --art-bg: #7dd3e8;
+  --primary: var(--entry-primary);
+  --primary-foreground: #fff;
+  color: var(--entry-ink);
+}
+.entry {
+  background: white;
   min-height: 100svh;
   display: grid;
   grid-template-rows: minmax(max-content, 1fr) auto 1fr;
   background: linear-gradient(155deg, #f0f9ff 0%, #e0f2fe 48%, #cffafe 100%);
   padding: 1.25rem 3%;
 }
+.entry-brand { display: inline-flex; vertical-align: top }
+.entry-brand > span > span:first-child { border-radius: 10px }
+.entry-brand > span > span:last-child { font-size: 22px; letter-spacing: -.05em }
 
 .auth-header .label {
   color: #0284c7;
@@ -93,10 +111,9 @@
   font-weight: 600;
   box-shadow: 0 2px 6px rgba(2, 132, 199, .12);
 }
-@media (max-width: 540px) {
-  .auth { padding-inline: 5%; grid-template-rows: auto 1fr }
-  .auth main { align-self: center }
-  .auth-header .label { letter-spacing: .08em }
+@media (max-width: 370px) {
+  .entry-panel h1 { font-size: 26px }
+  .entry-options { font-size: 12px }
 }
 
 
