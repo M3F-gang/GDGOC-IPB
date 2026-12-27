@@ -5,6 +5,7 @@ import type {
   DailyTelemetryPoint,
   DisputeTicket,
   ProjectAuditRecord,
+  RealtimeTelemetryPoint,
   SecurityAuditLog,
   StackHealthItem,
 } from '@/types/admin'
@@ -187,6 +188,77 @@ export const DAILY_TELEMETRY: DailyTelemetryPoint[] = [
   { dayLabel: 'Jum', analysesCount: 9, toolCallsCount: 26 },
   { dayLabel: 'Sab', analysesCount: 6, toolCallsCount: 15 },
 ]
+
+export const REALTIME_LATENCY_THRESHOLD_SEC = 2.5
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+function formatClockWib(date: Date): string {
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  const ss = String(date.getSeconds()).padStart(2, '0')
+  return `${hh}:${mm}:${ss}`
+}
+
+// TODO: hubungkan ke endpoint SSE/WebSocket API (/api/admin/telemetry/stream)
+export function generateNextRealtimeTelemetryPoint(
+  previous: RealtimeTelemetryPoint | undefined,
+  sequenceId: number,
+  timestamp: Date = new Date(),
+): RealtimeTelemetryPoint {
+  const prevTools = previous?.toolCallsPerMin ?? 20
+  const prevAnalyses = previous?.analysesPerMin ?? 7
+  const prevLatency = previous?.avgLatencySec ?? 1.4
+
+  const spikeRoll = Math.random()
+  const toolDelta =
+    spikeRoll > 0.88
+      ? Math.round(5 + Math.random() * 6)
+      : spikeRoll < 0.12
+        ? -Math.round(4 + Math.random() * 5)
+        : Math.round((Math.random() - 0.5) * 7)
+
+  const toolCallsPerMin = clamp(prevTools + toolDelta, 6, 44)
+  const targetAnalyses = clamp(Math.round(toolCallsPerMin / 2.9 + (Math.random() - 0.5) * 2), 2, 16)
+  const analysesPerMin = clamp(
+    Math.round(prevAnalyses * 0.4 + targetAnalyses * 0.6),
+    2,
+    16,
+  )
+
+  const loadFactor = (toolCallsPerMin - 20) * 0.035
+  const latencyJitter = (Math.random() - 0.48) * 0.55
+  const latencySpike = spikeRoll > 0.9 ? 0.65 : 0
+  const avgLatencySec = Number(
+    clamp(prevLatency * 0.45 + (1.35 + loadFactor + latencyJitter + latencySpike) * 0.55, 0.5, 3.4).toFixed(1),
+  )
+
+  return {
+    id: sequenceId,
+    timeLabel: formatClockWib(timestamp),
+    toolCallsPerMin,
+    analysesPerMin,
+    avgLatencySec,
+  }
+}
+
+export function createInitialRealtimeTelemetry(
+  count = 16,
+  intervalMs = 2000,
+): RealtimeTelemetryPoint[] {
+  const nowMs = Date.now()
+  const points: RealtimeTelemetryPoint[] = []
+
+  for (let index = 0; index < count; index += 1) {
+    const sampleTime = new Date(nowMs - (count - 1 - index) * intervalMs)
+    const previous = points[points.length - 1]
+    points.push(generateNextRealtimeTelemetryPoint(previous, index + 1, sampleTime))
+  }
+
+  return points
+}
 
 // TODO: hubungkan ke endpoint Laravel API (/api/admin/health)
 export const STACK_HEALTH_ITEMS: StackHealthItem[] = [
