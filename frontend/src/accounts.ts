@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 
-export type Role = 'Freelancer' | 'Pelanggan biasa'
+export type Role = 'Admin' | 'Freelancer' | 'Pelanggan biasa'
 type Profile = { id: number; name: string; email: string; role: Role }
-type Action = { type: 'logout' } | { type: 'login' | 'register'; data: FormData; role: Role | null }
+type Action = { type: 'logout' } | { type: 'login' | 'register'; data: FormData; role: Role | null; destination?: string }
 const profileKey = ['session', 'profile'] as const
 
 export function useProfile() {
@@ -26,7 +26,8 @@ export function useAccountAction() {
   return useMutation({
     gcTime: 0,
     mutationFn: async (action: Action) => {
-      const response = await fetch('/api/' + action.type, {
+      const endpoint = action.type === 'login' && action.role === 'Admin' ? '/api/admin/login' : '/api/' + action.type
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: action.type === 'logout' ? undefined
@@ -42,7 +43,7 @@ export function useAccountAction() {
       await client.cancelQueries({ queryKey: profileKey })
       if (action.type === 'logout') client.setQueryData(profileKey, null)
       else await client.invalidateQueries({ queryKey: profileKey })
-      navigate('/', { replace: true })
+      navigate(action.type === 'logout' ? '/' : action.destination || '/', { replace: true })
     },
   })
 }

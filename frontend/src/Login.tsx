@@ -7,13 +7,13 @@ import { Input } from '@/components/ui/input'
 import { useAccountAction, useProfile, type Role } from './accounts'
 import './Login.css'
 
-export default function Login() {
+export default function Login({ adminOnly = false }: { adminOnly?: boolean }) {
   const { data: profile, isPending } = useProfile()
   const action = useAccountAction()
   const busy = action.isPending
   const [role, setRole] = useState<Role | null>(null)
   const panel = useRef<HTMLDivElement>(null)
-  const title = profile ? 'Profil saya' : role === 'Freelancer' ? 'Daftar sebagai freelancer' : role ? 'Daftar sebagai pelanggan' : 'Masuk'
+  const title = profile ? 'Profil saya' : adminOnly ? 'Masuk Admin' : role === 'Freelancer' ? 'Daftar sebagai freelancer' : role ? 'Daftar sebagai pelanggan' : 'Masuk'
 
   useLayoutEffect(() => {
     document.title = title + ' | TrustBridge'
@@ -26,7 +26,7 @@ export default function Login() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    action.mutate({ type: role ? 'register' : 'login', data: new FormData(event.currentTarget), role })
+    action.mutate({ type: role && !adminOnly ? 'register' : 'login', data: new FormData(event.currentTarget), role: adminOnly ? 'Admin' : role, destination: adminOnly ? '/admin' : role === 'Freelancer' ? '/freelancer' : role ? '/pelanggan' : '/' })
   }
 
   function choose(next: Role | null) {
@@ -38,7 +38,7 @@ export default function Login() {
   return <div className="auth">
     <header className="auth-header flex items-center justify-between gap-3 self-start pb-4">
       <Link to="/" className="label">TrustBridge</Link>
-      {!profile && !isPending && <Button disabled={busy} className="h-auto font-extrabold"
+      {!adminOnly && !profile && !isPending && <Button disabled={busy} className="h-auto font-extrabold"
         onClick={() => choose(role === 'Freelancer' ? 'Pelanggan biasa' : 'Freelancer')}>
         {role === 'Freelancer' ? 'Daftar sebagai pelanggan' : 'Daftar sebagai freelancer'}
       </Button>}
@@ -62,9 +62,9 @@ export default function Login() {
             </Button>
           </form>
           <p>{role ? 'Sudah punya akun?' : 'Belum punya akun?'}{' '}
-            <Button variant="link" className="h-auto p-0 text-base font-extrabold text-[var(--blue)]" disabled={busy} onClick={() => choose(role ? null : 'Pelanggan biasa')}>
+              {!adminOnly && <Button variant="link" className="h-auto p-0 text-base font-extrabold text-[var(--blue)]" disabled={busy} onClick={() => choose(role ? null : 'Pelanggan biasa')}>
               {role ? 'Masuk' : 'Daftar'}
-            </Button>
+              </Button>}
           </p>
         </>}
         {action.error && <p role="alert" className="text-destructive">{action.error.message}</p>}

@@ -81,7 +81,8 @@ func (a api) auth(c *gin.Context) {
 			failed(c, err)
 			return
 		}
-		if err != nil || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Password)) != nil {
+		adminLogin := c.FullPath() == "/api/admin/login"
+		if err != nil || (u.Role == "Admin") != adminLogin || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Password)) != nil {
 			fail(c, 401, "Email atau kata sandi salah.")
 			return
 		}
@@ -138,6 +139,12 @@ func user(c *gin.Context) db.ProfileRow { return c.MustGet("user").(db.ProfileRo
 func customer(c *gin.Context) {
 	if user(c).Role != "Pelanggan biasa" {
 		fail(c, 403, "Khusus pelanggan.")
+	}
+}
+
+func admin(c *gin.Context) {
+	if user(c).Role != "Admin" {
+		fail(c, 403, "Khusus admin.")
 	}
 }
 
