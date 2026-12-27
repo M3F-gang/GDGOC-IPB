@@ -1,10 +1,28 @@
 import { useState, type FormEvent } from 'react'
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  ExternalLink,
+  FolderKanban,
+  Info,
+  Lock,
+  MessageSquare,
+  Play,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react'
 import { formatRupiah } from '../data'
-import type { CustomerProjectState, MilestoneStatus } from '../types'
-import ProjectProgressStepper from './ProjectProgressStepper'
+import type { CustomerProjectState, Milestone, MilestoneStatus } from '../types'
 
 type Props = {
   project: CustomerProjectState
+  projects?: CustomerProjectState[]
+  onSelectProject?: (projectId: string) => void
   onFundMilestone: (milestoneId: string) => void
   onApproveMilestone: (milestoneId: string) => void
   onRequestRevision: (milestoneId: string, note: string) => void
@@ -14,17 +32,40 @@ type Props = {
 function statusClass(status: MilestoneStatus): string {
   if (status === 'Disetujui') return 'tbc-status tbc-status-ok'
   if (status === 'Sengketa terbuka') return 'tbc-status tbc-status-danger'
-  if (status === 'Menunggu tinjauan' || status === 'Perlu revisi') return 'tbc-status tbc-status-warn'
-  return 'tbc-status tbc-status-info'
+  if (status === 'Menunggu tinjauan' || status === 'Perlu revisi') {
+    return 'tbc-status tbc-status-warn'
+  }
+  if (status === 'Didanai (simulasi)') return 'tbc-status tbc-status-info'
+  return 'tbc-status tbc-status-muted'
+}
+
+function splitCriteria(milestone: Milestone): string[] {
+  return milestone.criteria
+    .split(/[,;]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+}
+
+function getDefaultMilestoneId(milestones: Milestone[]): string {
+  const pending = milestones.find((m) => m.status === 'Menunggu tinjauan')
+  if (pending) return pending.id
+  const active = milestones.find((m) => m.status === 'Didanai (simulasi)')
+  if (active) return active.id
+  return milestones[0]?.id ?? ''
 }
 
 export default function ProjectApprovalTab({
   project,
+  projects,
+  onSelectProject,
   onFundMilestone,
   onApproveMilestone,
   onRequestRevision,
   onRaiseDispute,
 }: Props) {
+  const [selectedId, setSelectedId] = useState<string>(() =>
+    getDefaultMilestoneId(project.milestones),
+  )
   const [activeAction, setActiveAction] = useState<{
     milestoneId: string
     kind: 'revisi' | 'sengketa'
@@ -34,11 +75,29 @@ export default function ProjectApprovalTab({
   const [errorMsg, setErrorMsg] = useState('')
   const [feedback, setFeedback] = useState('')
 
+  const selectedIndex = Math.max(
+    0,
+    project.milestones.findIndex((m) => m.id === selectedId),
+  )
+  const milestone = project.milestones[selectedIndex] ?? project.milestones[0]
+
+  const reviewCount = project.milestones.filter(
+    (m) => m.status === 'Menunggu tinjauan',
+  ).length
+  const inProgressCount = project.milestones.filter(
+    (m) => m.status === 'Didanai (simulasi)' || m.status === 'Perlu revisi',
+  ).length
+  const approvedCount = project.milestones.filter(
+    (m) => m.status === 'Disetujui',
+  ).length
+  const totalCount = project.milestones.length
+  const progressPct = totalCount > 0 ? Math.round((approvedCount / totalCount) * 100) : 0
   const remainingRevisions = Math.max(0, project.revisionQuota - project.revisionsUsed)
-  const approvedValue = project.milestones
-    .filter((m) => m.status === 'Disetujui')
-    .reduce((sum, m) => sum + m.amount, 0)
-  const remainingValue = Math.max(0, project.baseValue + project.approvedAddonValue - approvedValue)
+
+  const criteriaItems = milestone ? splitCriteria(milestone) : []
+  const hasEvidence = Boolean(milestone?.evidenceUrl || milestone?.evidenceNote)
+  const isDone = milestone?.status === 'Disetujui'
+  const isAllDone = totalCount > 0 && approvedCount === totalCount
 
   function handleSubmitAction(event: FormEvent) {
     event.preventDefault()
@@ -60,223 +119,470 @@ export default function ProjectApprovalTab({
     setErrorMsg('')
   }
 
+  function goToMilestone(index: number) {
+    const target = project.milestones[index]
+    if (!target) return
+    setSelectedId(target.id)
+    setActiveAction(null)
+    setErrorMsg('')
+  }
+
+  if (!milestone) {
+    return (
+      <section className="tbc-surface tbc-surface-pad">
+        <p className="m-0 text-[13px] text-[#475569]">
+          Belum ada milestone pada proyek ini.
+        </p>
+      </section>
+    )
+  }
+
   return (
-    <div className="grid gap-4">
-      <ProjectProgressStepper project={project} />
-      {feedback && <p role="status" className="tbc-notice-ok">{feedback}</p>}
+    <div className="tbc-ms-wrap">
+      <div className="tbc-ms-top-grid">
+        <div className="tbc-ms-project-card">
+          <span className="tbc-ms-project-icon" aria-hidden="true">
+            <FolderKanban size={20} strokeWidth={2} />
+          </span>
+          <div className="tbc-ms-project-meta">
+            {projects && projects.length > 1 && onSelectProject ? (
+              <select
+                aria-label="Pilih proyek aktif"
+                className="tbc-ms-project-select"
+                value={project.id}
+                onChange={(e) => onSelectProject(e.target.value)}
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title} · {p.id}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <strong>
+                {project.title} · {project.id}
+              </strong>
+            )}
+            <span>Freelancer: {project.freelancerLabel}</span>
+          </div>
+          <span className={isAllDone ? 'tbc-status tbc-status-ok' : 'tbc-status tbc-status-info'}>
+            {isAllDone ? 'Selesai' : 'Dalam Proses'}
+          </span>
+        </div>
 
-      <div className="tbc-split tbc-milestone-split">
-        <section className="tbc-ledger tbc-card-flex" aria-labelledby="milestone-heading">
-          <div className="tbc-surface-head tbc-head-aligned">
-            <div className="tbc-head-row">
-              <h2 id="milestone-heading">Daftar milestone</h2>
-              <span className="tbc-status tbc-status-muted">
-                {project.milestones.length} tahap
-              </span>
-            </div>
-            <p>Dana simulasi dilepas hanya setelah Anda menyetujui bukti hasil kerja.</p>
+        <div className="tbc-ms-stat">
+          <span className="tbc-ms-stat-icon is-amber" aria-hidden="true">
+            <Clock size={18} strokeWidth={2.2} />
+          </span>
+          <div>
+            <span>Menunggu Review</span>
+            <strong>{reviewCount}</strong>
+          </div>
+        </div>
+
+        <div className="tbc-ms-stat">
+          <span className="tbc-ms-stat-icon is-blue" aria-hidden="true">
+            <Play size={17} strokeWidth={2.2} />
+          </span>
+          <div>
+            <span>Sedang Dikerjakan</span>
+            <strong>{inProgressCount}</strong>
+          </div>
+        </div>
+
+        <div className="tbc-ms-stat">
+          <span className="tbc-ms-stat-icon is-green" aria-hidden="true">
+            <CheckCircle2 size={18} strokeWidth={2.2} />
+          </span>
+          <div>
+            <span>Disetujui</span>
+            <strong>{approvedCount}</strong>
+          </div>
+        </div>
+      </div>
+
+      {feedback && (
+        <p role="status" className="tbc-notice-ok m-0">
+          {feedback}
+        </p>
+      )}
+
+      <div className="tbc-ms-main">
+        <aside className="tbc-surface tbc-ms-sidebar" aria-label="Daftar progres milestone">
+          <div className="tbc-ms-sidebar-head">
+            <h2>Progres Milestone</h2>
+            <span>
+              {approvedCount}/{totalCount} disetujui ({progressPct}%)
+            </span>
+          </div>
+          <div className="tbc-mini-bar" aria-hidden="true">
+            <div className="tbc-mini-bar-fill" style={{ width: `${progressPct}%` }} />
           </div>
 
-          <div className="tbc-grow">
-            {project.milestones.map((m) => (
-              <article className="tbc-row-divider" key={m.id}>
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h3 className="m-0 text-[14.5px] font-extrabold text-[#0f172a]">{m.title}</h3>
-                    <p className="m-0 text-[12px] text-[#475569]">Tenggat: {m.dueDate}</p>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <span className={statusClass(m.status)}>{m.status}</span>
-                    <strong className="text-[14.5px] font-extrabold text-[#0f172a]">
-                      {formatRupiah(m.amount)}
-                    </strong>
-                  </div>
-                </div>
+          <ol className="tbc-ms-timeline">
+            {project.milestones.map((m, idx) => {
+              const selected = m.id === milestone.id
+              const done = m.status === 'Disetujui'
+              const warn = m.status === 'Menunggu tinjauan' || m.status === 'Perlu revisi'
+              const err = m.status === 'Sengketa terbuka'
 
-                <dl className="m-0 grid gap-1 text-[13px] text-[#334155]">
-                  <div>
-                    <dt className="inline font-bold text-[#0f172a]">Hasil: </dt>
-                    <dd className="m-0 inline">{m.deliverable}</dd>
-                  </div>
-                  <div>
-                    <dt className="inline font-bold text-[#0f172a]">Kriteria: </dt>
-                    <dd className="m-0 inline">{m.criteria}</dd>
-                  </div>
-                </dl>
+              return (
+                <li key={m.id} className="tbc-ms-timeline-item">
+                  <span
+                    className={`tbc-ms-dot ${
+                      done ? 'is-done' : err ? 'is-err' : warn ? 'is-warn' : ''
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {done ? (
+                      <Check size={12} strokeWidth={3} />
+                    ) : warn ? (
+                      <Clock size={12} strokeWidth={2.5} />
+                    ) : err ? (
+                      <AlertTriangle size={11} strokeWidth={2.5} />
+                    ) : null}
+                  </span>
 
-                {(m.evidenceUrl || m.evidenceNote) && (
-                  <div className="rounded bg-[#f6f8fa] px-3.5 py-2.5 text-[12.5px] text-[#334155] grid gap-1">
-                    {m.evidenceUrl && (
-                      <p className="m-0 break-all">
-                        <strong className="text-[#0f172a]">Bukti:</strong>{' '}
-                        <span className="text-[#0b5b98]">{m.evidenceUrl}</span>
-                      </p>
-                    )}
-                    {m.evidenceNote && (
-                      <p className="m-0"><strong className="text-[#0f172a]">Catatan:</strong> {m.evidenceNote}</p>
-                    )}
-                  </div>
-                )}
-
-                {m.clientFeedback && (
-                  <div className="tbc-notice-warn">
-                    Catatan Anda sebelumnya: {m.clientFeedback}
-                  </div>
-                )}
-
-                {m.status === 'Menunggu pendanaan' && (
-                  <div className="pt-1">
-                    <button
-                      type="button"
-                      className="tbc-btn tbc-btn-primary"
-                      onClick={() => {
-                        onFundMilestone(m.id)
-                        setFeedback(`Pendanaan simulasi ${formatRupiah(m.amount)} dicatat untuk ${m.title}.`)
-                      }}
-                    >
-                      Danai (simulasi)
-                    </button>
-                  </div>
-                )}
-
-                {m.status === 'Menunggu tinjauan' && (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <button
-                      type="button"
-                      className="tbc-btn tbc-btn-primary"
-                      onClick={() => {
-                        onApproveMilestone(m.id)
-                        setFeedback(`${m.title} disetujui. Pelepasan dana simulasi ${formatRupiah(m.amount)} dicatat.`)
-                      }}
-                    >
-                      Setujui & lepas dana (simulasi)
-                    </button>
-                    <button
-                      type="button"
-                      className="tbc-btn tbc-btn-secondary"
-                      onClick={() => {
-                        setActiveAction({ milestoneId: m.id, kind: 'revisi' })
-                        setReasonText('')
-                        setErrorMsg('')
-                      }}
-                    >
-                      Minta revisi ({remainingRevisions} sisa)
-                    </button>
-                    <button
-                      type="button"
-                      className="tbc-btn tbc-btn-danger"
-                      onClick={() => {
-                        setActiveAction({ milestoneId: m.id, kind: 'sengketa' })
-                        setReasonText('')
-                        setErrorMsg('')
-                      }}
-                    >
-                      Ajukan perbedaan pendapat
-                    </button>
-                  </div>
-                )}
-
-                {activeAction?.milestoneId === m.id && (
-                  <form className="grid gap-2.5 border-t border-[#e2e8f0] pt-3" onSubmit={handleSubmitAction}>
-                    <label className="tbc-label">
-                      {activeAction.kind === 'revisi'
-                        ? 'Rincian revisi tampilan yang diminta'
-                        : 'Alasan perbedaan pendapat dan bukti rujukan'}
-                      <textarea
-                        className="tbc-textarea"
-                        value={reasonText}
-                        onChange={(e) => setReasonText(e.target.value)}
-                        placeholder={
-                          activeAction.kind === 'revisi'
-                            ? 'Contoh: Tingkatkan kontras warna tombol utama pada halaman Beranda.'
-                            : 'Jelaskan bagian hasil yang belum sesuai kriteria kesepakatan.'
-                        }
-                      />
-                    </label>
-                    {errorMsg && <p role="alert" className="tbc-notice-err">{errorMsg}</p>}
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="submit"
-                        className={activeAction.kind === 'sengketa' ? 'tbc-btn tbc-btn-danger' : 'tbc-btn tbc-btn-cobalt'}
-                      >
-                        {activeAction.kind === 'revisi' ? 'Kirim permintaan revisi' : 'Catat perbedaan pendapat'}
-                      </button>
-                      <button
-                        type="button"
-                        className="tbc-btn tbc-btn-secondary"
-                        onClick={() => {
-                          setActiveAction(null)
-                          setErrorMsg('')
-                        }}
-                      >
-                        Batal
-                      </button>
+                  <button
+                    type="button"
+                    className={selected ? 'tbc-ms-item-card is-selected' : 'tbc-ms-item-card'}
+                    aria-current={selected ? 'step' : undefined}
+                    onClick={() => goToMilestone(idx)}
+                  >
+                    <div className="tbc-ms-item-top">
+                      <strong>{m.title}</strong>
+                      <span className={statusClass(m.status)}>{m.status}</span>
                     </div>
-                  </form>
-                )}
-              </article>
-            ))}
+                    <p className="tbc-ms-item-sub">Tenggat: {m.dueDate}</p>
+                    <div className="tbc-ms-item-foot">
+                      <span>
+                        Nilai: <strong>{formatRupiah(m.amount)}</strong>
+                      </span>
+                      <ChevronRight size={15} aria-hidden="true" />
+                    </div>
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+        </aside>
+
+        <section className="tbc-surface tbc-ms-detail" aria-labelledby="ms-detail-heading">
+          <div className="tbc-ms-detail-head">
+            <div>
+              <h2 id="ms-detail-heading">
+                Review Hasil Milestone {selectedIndex + 1}
+              </h2>
+              <p>{milestone.title}</p>
+            </div>
+            <div className="tbc-ms-pager">
+              <span>
+                Milestone {selectedIndex + 1} dari {totalCount}
+              </span>
+              <button
+                type="button"
+                className="tbc-ms-page-btn"
+                aria-label="Milestone sebelumnya"
+                disabled={selectedIndex <= 0}
+                onClick={() => goToMilestone(selectedIndex - 1)}
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                className="tbc-ms-page-btn"
+                aria-label="Milestone berikutnya"
+                disabled={selectedIndex >= totalCount - 1}
+                onClick={() => goToMilestone(selectedIndex + 1)}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
           </div>
 
-          <div className="tbc-milestone-summary-bar">
-            <span>Sudah dilepas (simulasi): <strong>{formatRupiah(approvedValue)}</strong></span>
-            <span>Sisa proyek: <strong>{formatRupiah(remainingValue)}</strong></span>
+          <div className="tbc-ms-detail-body">
+            <div className="tbc-ms-col">
+              <div className="tbc-ms-block">
+                <div className="tbc-ms-block-head">
+                  <h3>Kriteria Penerimaan</h3>
+                  <span className="tbc-chip">
+                    {criteriaItems.length > 0 ? `${criteriaItems.length} poin` : '1 poin'}
+                  </span>
+                </div>
+                <p className="tbc-ms-deliverable">
+                  <strong>Hasil kerja:</strong> {milestone.deliverable}
+                </p>
+                <ul className="tbc-ms-criteria-list">
+                  {(criteriaItems.length > 0 ? criteriaItems : [milestone.criteria]).map((item) => (
+                    <li key={item}>
+                      <span
+                        className={isDone || hasEvidence ? 'tbc-ms-check is-on' : 'tbc-ms-check'}
+                        aria-hidden="true"
+                      >
+                        {(isDone || hasEvidence) && <Check size={11} strokeWidth={3} />}
+                      </span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="tbc-ms-block">
+                <div className="tbc-ms-block-head">
+                  <h3>Bukti Hasil Pekerjaan</h3>
+                  <span className="tbc-chip">{milestone.evidenceUrl ? '1 tautan' : '0 tautan'}</span>
+                </div>
+                {milestone.evidenceUrl ? (
+                  <a
+                    href={milestone.evidenceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="tbc-ms-evidence-link"
+                  >
+                    <ExternalLink size={16} aria-hidden="true" />
+                    <span className="truncate">{milestone.evidenceUrl}</span>
+                  </a>
+                ) : (
+                  <p className="m-0 text-[13px] text-[#64748b]">
+                    Freelancer belum melampirkan tautan bukti untuk milestone ini.
+                  </p>
+                )}
+              </div>
+
+              <div className="tbc-ms-block tbc-ms-note-box">
+                <div className="tbc-ms-block-head">
+                  <h3 className="inline-flex items-center gap-1.5">
+                    <MessageSquare size={14} aria-hidden="true" />
+                    Catatan dari Freelancer
+                  </h3>
+                  <span className="text-[11.5px] text-[#64748b]">Tenggat {milestone.dueDate}</span>
+                </div>
+                <p className="m-0 text-[13px] leading-relaxed text-[#334155]">
+                  {milestone.evidenceNote || 'Belum ada catatan pengiriman dari freelancer.'}
+                </p>
+                {milestone.clientFeedback && (
+                  <div className="tbc-notice-warn mt-2">
+                    Catatan Anda sebelumnya: {milestone.clientFeedback}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="tbc-ms-col">
+              <div className="tbc-ms-ai-box">
+                <div className="tbc-ms-ai-head">
+                  <Sparkles size={15} aria-hidden="true" />
+                  <span>Ringkasan Pemeriksaan</span>
+                </div>
+                <ul className="tbc-ms-ai-list">
+                  <li>
+                    <CheckCircle2 size={15} className={hasEvidence ? 'text-[#059669]' : 'text-[#94a3b8]'} aria-hidden="true" />
+                    <span>
+                      {hasEvidence
+                        ? 'Bukti hasil kerja sudah tersedia untuk ditinjau.'
+                        : 'Menunggu freelancer mengirimkan bukti hasil kerja.'}
+                    </span>
+                  </li>
+                  <li>
+                    <Clock size={15} className="text-[#d97706]" aria-hidden="true" />
+                    <span>
+                      Periksa kesesuaian setiap kriteria secara manual sebelum menyetujui dana.
+                    </span>
+                  </li>
+                </ul>
+                <p className="tbc-ms-ai-foot">
+                  <Info size={13} aria-hidden="true" />
+                  <span>Keputusan tetap di tangan Anda (belum terhubung AI backend).</span>
+                </p>
+              </div>
+
+              <div className="tbc-ms-escrow-box">
+                <div className="tbc-ms-escrow-top">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-[#0f172a]">
+                    <Lock size={14} className="text-[#0b63e5]" aria-hidden="true" />
+                    Dana Milestone
+                  </span>
+                  <span className="tbc-status tbc-status-info">
+                    {isDone ? 'Dilepas (simulasi)' : 'Simulasi Escrow'}
+                  </span>
+                </div>
+                <div className="tbc-ms-escrow-val">
+                  <strong>{formatRupiah(milestone.amount)}</strong>
+                  <ShieldCheck size={28} className="text-[#60a5fa]" aria-hidden="true" />
+                </div>
+                <p className="m-0 text-[12px] leading-relaxed text-[#475569]">
+                  {isDone
+                    ? 'Pelepasan dana simulasi telah dicatat setelah persetujuan Anda.'
+                    : 'Tertahan dalam simulasi escrow hingga milestone ini Anda setujui.'}
+                </p>
+              </div>
+
+              {milestone.status === 'Menunggu pendanaan' && (
+                <button
+                  type="button"
+                  className="tbc-btn tbc-btn-primary tbc-btn-full"
+                  onClick={() => {
+                    onFundMilestone(milestone.id)
+                    setFeedback(
+                      `Pendanaan simulasi ${formatRupiah(milestone.amount)} dicatat untuk ${milestone.title}.`,
+                    )
+                  }}
+                >
+                  Danai Milestone (Simulasi)
+                </button>
+              )}
+
+              {milestone.status === 'Menunggu tinjauan' && (
+                <div className="tbc-ms-actions">
+                  <button
+                    type="button"
+                    className="tbc-btn tbc-btn-primary tbc-btn-full"
+                    onClick={() => {
+                      onApproveMilestone(milestone.id)
+                      setFeedback(
+                        `${milestone.title} disetujui. Pelepasan dana simulasi ${formatRupiah(milestone.amount)} dicatat.`,
+                      )
+                    }}
+                  >
+                    <CheckCircle2 size={16} aria-hidden="true" />
+                    Setujui Hasil
+                  </button>
+                  <button
+                    type="button"
+                    className="tbc-btn tbc-btn-secondary tbc-btn-full"
+                    onClick={() => {
+                      setActiveAction({ milestoneId: milestone.id, kind: 'revisi' })
+                      setReasonText('')
+                      setErrorMsg('')
+                    }}
+                  >
+                    <RotateCcw size={15} aria-hidden="true" />
+                    Minta Revisi ({remainingRevisions} sisa)
+                  </button>
+                  <button
+                    type="button"
+                    className="tbc-btn tbc-btn-danger tbc-btn-full"
+                    onClick={() => {
+                      setActiveAction({ milestoneId: milestone.id, kind: 'sengketa' })
+                      setReasonText('')
+                      setErrorMsg('')
+                    }}
+                  >
+                    <AlertTriangle size={15} aria-hidden="true" />
+                    Ajukan Sengketa
+                  </button>
+                </div>
+              )}
+
+              {milestone.status === 'Sengketa terbuka' && (
+                <div className="tbc-notice-err m-0">
+                  Sengketa sedang terbuka. Menunggu peninjauan manusia.
+                </div>
+              )}
+
+              {activeAction?.milestoneId === milestone.id && (
+                <form className="grid gap-2.5 rounded-xl border border-[#dbe4f0] bg-[#f8fbff] p-3.5" onSubmit={handleSubmitAction}>
+                  <label className="tbc-label">
+                    {activeAction.kind === 'revisi'
+                      ? 'Rincian revisi yang diminta'
+                      : 'Alasan sengketa & bukti rujukan'}
+                    <textarea
+                      className="tbc-textarea"
+                      value={reasonText}
+                      onChange={(e) => setReasonText(e.target.value)}
+                      placeholder={
+                        activeAction.kind === 'revisi'
+                          ? 'Contoh: Tingkatkan kontras warna tombol utama pada halaman Beranda.'
+                          : 'Jelaskan bagian hasil yang belum sesuai kriteria kesepakatan.'
+                      }
+                    />
+                  </label>
+                  {errorMsg && (
+                    <p role="alert" className="tbc-notice-err m-0">
+                      {errorMsg}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="submit"
+                      className={
+                        activeAction.kind === 'sengketa'
+                          ? 'tbc-btn tbc-btn-danger tbc-btn-sm'
+                          : 'tbc-btn tbc-btn-primary tbc-btn-sm'
+                      }
+                    >
+                      {activeAction.kind === 'revisi' ? 'Kirim Revisi' : 'Catat Sengketa'}
+                    </button>
+                    <button
+                      type="button"
+                      className="tbc-btn tbc-btn-secondary tbc-btn-sm"
+                      onClick={() => {
+                        setActiveAction(null)
+                        setErrorMsg('')
+                      }}
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           </div>
         </section>
-
-        <aside className="tbc-surface tbc-card-flex" aria-label="Klausul dan riwayat persetujuan">
-          <div className="tbc-ref-tabs" role="tablist" aria-label="Referensi kesepakatan">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={refTab === 'klausul'}
-              className={refTab === 'klausul' ? 'tbc-ref-tab is-active' : 'tbc-ref-tab'}
-              onClick={() => setRefTab('klausul')}
-            >
-              Klausul ({project.clauses.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={refTab === 'riwayat'}
-              className={refTab === 'riwayat' ? 'tbc-ref-tab is-active' : 'tbc-ref-tab'}
-              onClick={() => setRefTab('riwayat')}
-            >
-              Riwayat ({project.approvals.length})
-            </button>
-          </div>
-
-          <div className="tbc-ref-body">
-            {refTab === 'klausul' ? (
-              <div>
-                {project.clauses.map((clause) => (
-                  <div className="tbc-row-divider gap-1" key={clause.id}>
-                    <strong className="text-[13px] text-[#08497b]">
-                      {clause.code}: {clause.title}
-                    </strong>
-                    <p className="m-0 text-[13px] leading-relaxed text-[#334155]">
-                      {clause.detail}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <ol className="tbc-timeline">
-                {project.approvals.map((ev) => (
-                  <li key={ev.id}>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <strong className="text-[#0f172a]">{ev.actor}</strong>
-                      <span className="tbc-status tbc-status-muted">{ev.version}</span>
-                      <span className="text-[11.5px] text-[#475569]">{ev.timestamp}</span>
-                    </div>
-                    <span className="text-[#334155]">{ev.action}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </div>
-        </aside>
       </div>
+
+      <section className="tbc-surface" aria-label="Klausul dan riwayat persetujuan">
+        <div className="tbc-ref-tabs" role="tablist" aria-label="Referensi kesepakatan">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={refTab === 'klausul'}
+            className={refTab === 'klausul' ? 'tbc-ref-tab is-active' : 'tbc-ref-tab'}
+            onClick={() => setRefTab('klausul')}
+          >
+            Klausul Kesepakatan ({project.clauses.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={refTab === 'riwayat'}
+            className={refTab === 'riwayat' ? 'tbc-ref-tab is-active' : 'tbc-ref-tab'}
+            onClick={() => setRefTab('riwayat')}
+          >
+            Riwayat Persetujuan ({project.approvals.length})
+          </button>
+        </div>
+
+        <div className="tbc-ref-body">
+          {refTab === 'klausul' ? (
+            <div>
+              {project.clauses.map((clause) => (
+                <div className="tbc-row-divider gap-1" key={clause.id}>
+                  <strong className="text-[13px] text-[#0369a1]">
+                    {clause.code}: {clause.title}
+                  </strong>
+                  <p className="m-0 text-[13px] leading-relaxed text-[#334155]">
+                    {clause.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <ol className="tbc-timeline">
+              {project.approvals.map((ev) => (
+                <li key={ev.id}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong className="text-[#0f172a]">{ev.actor}</strong>
+                    <span className="tbc-status tbc-status-muted">{ev.version}</span>
+                    <span className="text-[11.5px] text-[#475569]">{ev.timestamp}</span>
+                  </div>
+                  <span className="text-[#334155]">{ev.action}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </section>
     </div>
   )
 }

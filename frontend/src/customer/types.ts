@@ -6,6 +6,10 @@ export type CustomerTab =
   | 'kandidat'
   | 'buat'
   | 'profil'
+  | 'favorit'
+  | 'ulasan'
+  | 'pembayaran'
+  | 'penawaran'
 
 export type MilestoneStatus =
   | 'Menunggu pendanaan'

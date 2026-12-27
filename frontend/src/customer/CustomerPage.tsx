@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react'
 import {
+  Bell,
+  Briefcase,
   CheckSquare,
+  CreditCard,
   FileCheck2,
   FilePlus2,
   FolderKanban,
+  Heart,
   Home,
+  LayoutDashboard,
   MessageSquareText,
-  PanelLeftClose,
-  PanelLeftOpen,
   RotateCcw,
-  ScanEye,
-  User,
+  Search,
+  Star,
   UserCircle2,
-  UserSearch,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { TrustBridgeLogo } from '../components/brand/TrustBridgeLogo'
 import {
   answerFromProgressNotes,
   calculateSelectedOfferTotal,
@@ -28,6 +31,7 @@ import ChatOfferTab from './components/ChatOfferTab'
 import CustomerProfileTab from './components/CustomerProfileTab'
 import NewProjectTab from './components/NewProjectTab'
 import ObserverPageTab from './components/ObserverPageTab'
+import OffersInboxTab from './components/OffersInboxTab'
 import ProjectApprovalTab from './components/ProjectApprovalTab'
 import ProjectsListTab from './components/ProjectsListTab'
 import type {
@@ -40,64 +44,104 @@ import './customer.css'
 
 const STORAGE_KEY = 'trustbridge-customer-workspace-v2'
 const NOTICE_KEY = 'trustbridge-customer-ai-notice-seen'
-const SIDEBAR_KEY = 'trustbridge-customer-sidebar-open'
+const READ_COUNTS_KEY = 'trustbridge-customer-read-counts-v1'
+
+function loadReadCounts(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem(READ_COUNTS_KEY)
+    return raw ? (JSON.parse(raw) as Record<string, number>) : {}
+  } catch {
+    return {}
+  }
+}
 
 type NavEntry = {
+  key: string
   id: CustomerTab
   label: string
   subtitle: string
   icon: typeof MessageSquareText
+  scrollTo?: string
 }
 
-const GLOBAL_NAV: NavEntry[] = [
+const PRIMARY_NAV: NavEntry[] = [
   {
+    key: 'beranda',
+    id: 'daftar',
+    label: 'Beranda',
+    subtitle: 'Kelola seluruh proyek aktif dan selesai milik Anda dalam satu daftar.',
+    icon: LayoutDashboard,
+  },
+  {
+    key: 'proyek-saya',
     id: 'daftar',
     label: 'Proyek Saya',
-    subtitle: 'Kelola seluruh proyek aktif dan selesai milik Anda dalam satu daftar.',
+    subtitle: 'Daftar seluruh proyek yang Anda buat dan kelola.',
     icon: FolderKanban,
+    scrollTo: 'projects-list-heading',
   },
   {
-    id: 'kandidat',
-    label: 'Cari Kandidat',
-    subtitle: 'Cocokkan kebutuhan website dengan profil fiktif beserta alasannya.',
-    icon: UserSearch,
-  },
-  {
+    key: 'buat',
     id: 'buat',
     label: 'Buat Proyek',
     subtitle: 'Susun ruang lingkup awal, anggaran, dan batas revisi sebelum deal.',
     icon: FilePlus2,
   },
   {
-    id: 'profil',
-    label: 'Profil Saya',
-    subtitle: 'Kelola informasi kontak dan preferensi proyek Anda.',
-    icon: User,
+    key: 'kandidat',
+    id: 'kandidat',
+    label: 'Cari Freelancer',
+    subtitle: 'Cocokkan kebutuhan website dengan profil fiktif beserta alasannya.',
+    icon: Search,
+  },
+  {
+    key: 'penawaran',
+    id: 'penawaran',
+    label: 'Penawaran Masuk',
+    subtitle: 'Lihat, bandingkan, dan pilih penawaran tambahan untuk proyek Anda.',
+    icon: Briefcase,
+  },
+  {
+    key: 'milestone',
+    id: 'proyek',
+    label: 'Milestone & Persetujuan',
+    subtitle: 'Pantau hasil pekerjaan, periksa bukti, dan berikan keputusan pada setiap milestone.',
+    icon: CheckSquare,
+  },
+  {
+    key: 'pembayaran',
+    id: 'pembayaran',
+    label: 'Pembayaran',
+    subtitle: 'Ringkasan dana simulasi escrow dan status pelepasan per milestone.',
+    icon: CreditCard,
   },
 ]
 
-const PROJECT_NAV: NavEntry[] = [
+const SECONDARY_NAV: NavEntry[] = [
   {
+    key: 'pesan',
     id: 'chat',
-    label: 'Chat & Penawaran',
+    label: 'Pesan & Diskusi',
     subtitle: 'Diskusikan permintaan dan pilih fitur tambahan sebelum biaya berubah.',
     icon: MessageSquareText,
   },
   {
-    id: 'proyek',
-    label: 'Milestone & Persetujuan',
-    subtitle: 'Periksa bukti hasil kerja, setujui milestone, atau catat revisi.',
-    icon: CheckSquare,
+    key: 'favorit',
+    id: 'favorit',
+    label: 'Favorit Freelancer',
+    subtitle: 'Freelancer yang sudah Anda undang atau simpan untuk proyek.',
+    icon: Heart,
   },
   {
-    id: 'pengamat',
-    label: 'Pengamat Klien',
-    subtitle: 'Ringkasan progres dalam bahasa awam berdasarkan catatan resmi.',
-    icon: ScanEye,
+    key: 'ulasan',
+    id: 'ulasan',
+    label: 'Ulasan & Rating',
+    subtitle: 'Pantau proyek selesai yang siap diberi ulasan kerja.',
+    icon: Star,
   },
 ]
 
-const ALL_NAV = [...GLOBAL_NAV, ...PROJECT_NAV]
+const ALL_NAV = [...PRIMARY_NAV, ...SECONDARY_NAV]
 
 function loadInitialWorkspace(): CustomerWorkspaceState {
   try {
@@ -130,14 +174,9 @@ function formatNowShort(): string {
 export default function CustomerPage() {
   const [activeTab, setActiveTab] = useState<CustomerTab>('daftar')
   const [workspace, setWorkspace] = useState<CustomerWorkspaceState>(loadInitialWorkspace)
+  const [readCounts, setReadCounts] = useState<Record<string, number>>(loadReadCounts)
+  const [searchQuery, setSearchQuery] = useState('')
   const [pdfOpen, setPdfOpen] = useState(false)
-  const [sidebarOpen, setSidebarOpen] = useState(() => {
-    try {
-      return window.localStorage.getItem(SIDEBAR_KEY) !== '0'
-    } catch {
-      return true
-    }
-  })
   const [noticeOpen, setNoticeOpen] = useState(() => {
     try {
       return window.localStorage.getItem(NOTICE_KEY) !== '1'
@@ -178,18 +217,6 @@ export default function CustomerPage() {
     }
   }
 
-  function toggleSidebar() {
-    setSidebarOpen((prev) => {
-      const next = !prev
-      try {
-        window.localStorage.setItem(SIDEBAR_KEY, next ? '1' : '0')
-      } catch {
-        // Abaikan jika localStorage diblokir browser.
-      }
-      return next
-    })
-  }
-
   const activeProjectRaw =
     workspace.projects.find((p) => p.id === workspace.activeProjectId) ??
     workspace.projects[0]
@@ -215,13 +242,8 @@ export default function CustomerPage() {
   const pendingReviewCount = project.milestones.filter((m) => m.status === 'Menunggu tinjauan').length
   const pendingOfferCount =
     project.offerStatus === 'Menunggu persetujuan Anda' ? project.offerItems.length : 0
-  const isProjectScopedTab = PROJECT_NAV.some((item) => item.id === activeTab)
-  const currentNav = ALL_NAV.find((n) => n.id === activeTab) ?? GLOBAL_NAV[0]
-
-  function handleSelectProject(projectId: string) {
-    setWorkspace((prev) => ({ ...prev, activeProjectId: projectId }))
-    if (!isProjectScopedTab) setActiveTab('proyek')
-  }
+  const isProjectScopedTab = activeTab === 'chat' || activeTab === 'proyek' || activeTab === 'pengamat'
+  const currentNav = ALL_NAV.find((n) => n.id === activeTab) ?? PRIMARY_NAV[0]
 
   function handleFundMilestone(milestoneId: string) {
     updateActiveProject((prev) => {
@@ -438,158 +460,199 @@ export default function CustomerPage() {
     setWorkspace((prev) => ({ ...prev, profile }))
   }
 
-  function handleResetDemo() {
-    window.localStorage.removeItem(STORAGE_KEY)
-    window.localStorage.removeItem(NOTICE_KEY)
-    setWorkspace(INITIAL_WORKSPACE_STATE)
-    setActiveTab('daftar')
-    setNoticeOpen(true)
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(READ_COUNTS_KEY, JSON.stringify(readCounts))
+    } catch {
+      // Abaikan jika localStorage diblokir browser.
+    }
+  }, [readCounts])
+
+  function markThreadRead(projectId: string, msgCount: number) {
+    setReadCounts((prev) =>
+      (prev[projectId] ?? 0) >= msgCount ? prev : { ...prev, [projectId]: msgCount },
+    )
   }
 
+  function getUnreadCount(proj: CustomerProjectState): number {
+    return Math.max(0, proj.messages.length - (readCounts[proj.id] ?? 0))
+  }
+
+  const totalUnreadMessages = workspace.projects.reduce(
+    (sum, p) => sum + getUnreadCount(p),
+    0,
+  )
+
   const chosenOffers = project.offerItems.filter((item) => item.selected)
+  const displayName = workspace.profile.displayName.trim() || 'Pelanggan'
+  const firstName = displayName.split(/\s+/)[0]
+  const initials = displayName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('')
+  const totalNotifications = pendingOfferCount + pendingReviewCount
 
   function renderNavButton(item: NavEntry) {
     const Icon = item.icon
     const count =
-      item.id === 'chat'
-        ? pendingOfferCount
-        : item.id === 'proyek'
-          ? pendingReviewCount
-          : item.id === 'daftar'
-            ? workspace.projects.length
-            : 0
+      item.key === 'proyek-saya'
+        ? workspace.projects.length
+        : item.key === 'penawaran'
+          ? workspace.candidates.length
+          : item.key === 'milestone'
+            ? pendingReviewCount
+            : item.key === 'pesan'
+              ? totalUnreadMessages
+              : 0
+    const isActive =
+      item.key === 'beranda'
+        ? activeTab === 'daftar'
+        : item.key === 'proyek-saya'
+          ? false
+          : activeTab === item.id
+
     return (
       <button
-        key={item.id}
+        key={item.key}
         type="button"
         className="tbc-nav-item"
-        title={!sidebarOpen ? item.label : undefined}
         aria-label={item.label}
-        aria-current={activeTab === item.id ? 'page' : undefined}
-        onClick={() => setActiveTab(item.id)}
+        aria-current={isActive ? 'page' : undefined}
+        onClick={() => {
+          setActiveTab(item.id)
+          if (item.key === 'pesan') {
+            markThreadRead(project.id, project.messages.length)
+          }
+          if (item.scrollTo) {
+            window.setTimeout(() => {
+              document.getElementById(item.scrollTo!)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }, 60)
+          }
+        }}
       >
         <span className="tbc-nav-main">
           <Icon size={18} strokeWidth={1.9} className="tbc-nav-icon" aria-hidden="true" />
           <span className="tbc-nav-text">{item.label}</span>
         </span>
         {count > 0 && (
-          <span className={item.id === 'daftar' ? 'tbc-nav-count is-neutral' : 'tbc-nav-count'}>
-            {count}
-          </span>
+          <span className="tbc-nav-count is-neutral">{count}</span>
         )}
       </button>
     )
   }
 
   return (
-    <div className={sidebarOpen ? 'tbc-app' : 'tbc-app tbc-sidebar-collapsed'}>
+    <div className="tbc-app">
       <aside className="tbc-rail" aria-label="Menu workspace pelanggan">
         <div className="tbc-brand-row">
           <Link to="/" className="tbc-brand" title="TrustBridge Beranda">
-            {sidebarOpen ? (
-              <>trust<span>bridge</span></>
-            ) : (
-              <>t<span>b</span></>
-            )}
+            <TrustBridgeLogo tone="light" showWordmark size={32} />
+            <span className="tbc-role-pill">Pelanggan</span>
           </Link>
-          <button
-            type="button"
-            className="tbc-sidebar-toggle"
-            aria-label={sidebarOpen ? 'Ciutkan sidebar' : 'Perluas sidebar'}
-            aria-expanded={sidebarOpen}
-            title={sidebarOpen ? 'Ciutkan menu' : 'Perluas menu'}
-            onClick={toggleSidebar}
-          >
-            {sidebarOpen ? (
-              <PanelLeftClose size={17} strokeWidth={2} aria-hidden="true" />
-            ) : (
-              <PanelLeftOpen size={17} strokeWidth={2} aria-hidden="true" />
-            )}
-          </button>
         </div>
 
         <nav className="tbc-nav" aria-label="Menu utama pelanggan">
-          {GLOBAL_NAV.map(renderNavButton)}
+          {PRIMARY_NAV.map(renderNavButton)}
 
           <div className="tbc-nav-divider" aria-hidden="true" />
 
-          <div className="tbc-project-switcher">
-            <label htmlFor="active-project-select" className="tbc-switcher-label">
-              Proyek aktif
-            </label>
-            <select
-              id="active-project-select"
-              className="tbc-switcher-select"
-              value={workspace.activeProjectId}
-              onChange={(e) => handleSelectProject(e.target.value)}
-            >
-              {workspace.projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.id} · {p.title}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {PROJECT_NAV.map(renderNavButton)}
+          {SECONDARY_NAV.map(renderNavButton)}
         </nav>
 
-        <div className="tbc-mobile-meta">
-          <Link to="/" className="font-bold text-[#0b5b98]">Beranda</Link>
-          <Link to="/login" className="font-bold text-[#0b5b98]">Akun</Link>
-          <button type="button" className="font-bold text-[#475569]" onClick={handleResetDemo}>
-            Reset simulasi
-          </button>
-        </div>
-
         <div className="tbc-rail-footer">
-          <Link to="/" className="tbc-rail-link" title={!sidebarOpen ? 'Kembali ke beranda' : undefined}>
+          <Link to="/" className="tbc-rail-link">
             <Home size={17} strokeWidth={1.9} className="tbc-nav-icon" aria-hidden="true" />
             <span className="tbc-nav-text">Kembali ke beranda</span>
           </Link>
-          <Link to="/login" className="tbc-rail-link" title={!sidebarOpen ? 'Halaman akun' : undefined}>
+          <Link to="/login" className="tbc-rail-link">
             <UserCircle2 size={17} strokeWidth={1.9} className="tbc-nav-icon" aria-hidden="true" />
             <span className="tbc-nav-text">Halaman akun</span>
           </Link>
-          <button type="button" className="tbc-rail-link" title={!sidebarOpen ? 'Reset data simulasi' : undefined} onClick={handleResetDemo}>
-            <RotateCcw size={17} strokeWidth={1.9} className="tbc-nav-icon" aria-hidden="true" />
-            <span className="tbc-nav-text">Reset data simulasi</span>
-          </button>
         </div>
       </aside>
 
       <div className="tbc-main">
         <header className="tbc-topbar">
           <div className="tbc-topbar-title">
-            <h1>{isProjectScopedTab ? `${currentNav.label}` : currentNav.label}</h1>
+            <h1>{activeTab === 'daftar' ? `Halo, ${firstName}` : currentNav.label}</h1>
             <p>
-              {isProjectScopedTab
-                ? `${project.id} · ${project.title} (${project.freelancerLabel})`
-                : currentNav.subtitle}
+              {activeTab === 'daftar'
+                ? 'Selamat datang di trustbridge. Kelola proyek, pantau milestone, dan tinjau kesepakatan Anda.'
+                : isProjectScopedTab
+                  ? `${project.id} · ${project.title} (${project.freelancerLabel})`
+                  : currentNav.subtitle}
             </p>
           </div>
-          {isProjectScopedTab && (
-            <div className="tbc-metrics" aria-label="Ringkasan nilai proyek">
-              <div className="tbc-metric-chip">
-                <span className="tbc-metric-icon" aria-hidden="true">
-                  <FileCheck2 size={15} strokeWidth={2.2} />
-                </span>
-                <div className="tbc-metric-copy">
-                  <span className="tbc-metric-label">Kesepakatan {project.agreementVersion}</span>
-                  <strong>{formatRupiah(totalApprovedValue)}</strong>
+
+          <div className="tbc-topbar-right">
+            {isProjectScopedTab ? (
+              <div className="tbc-metrics" aria-label="Ringkasan nilai proyek">
+                <div className="tbc-metric-chip">
+                  <span className="tbc-metric-icon" aria-hidden="true">
+                    <FileCheck2 size={15} strokeWidth={2.2} />
+                  </span>
+                  <div className="tbc-metric-copy">
+                    <span className="tbc-metric-label">Kesepakatan {project.agreementVersion}</span>
+                    <strong>{formatRupiah(totalApprovedValue)}</strong>
+                  </div>
+                </div>
+                <div className="tbc-metric-chip">
+                  <span className="tbc-metric-icon" aria-hidden="true">
+                    <RotateCcw size={15} strokeWidth={2.2} />
+                  </span>
+                  <div className="tbc-metric-copy">
+                    <span className="tbc-metric-label">Sisa revisi</span>
+                    <strong>{remainingRevisions}/{project.revisionQuota}</strong>
+                  </div>
                 </div>
               </div>
-              <div className="tbc-metric-chip">
-                <span className="tbc-metric-icon" aria-hidden="true">
-                  <RotateCcw size={15} strokeWidth={2.2} />
-                </span>
-                <div className="tbc-metric-copy">
-                  <span className="tbc-metric-label">Sisa revisi</span>
-                  <strong>{remainingRevisions}/{project.revisionQuota}</strong>
-                </div>
-              </div>
-            </div>
-          )}
+            ) : (
+              <label className="tbc-search-box" aria-label="Cari proyek atau freelancer">
+                <Search size={16} strokeWidth={2} aria-hidden="true" />
+                <input
+                  type="search"
+                  placeholder="Cari freelancer, kode, atau proyek..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value)
+                    if (activeTab !== 'daftar') setActiveTab('daftar')
+                  }}
+                />
+              </label>
+            )}
+
+            <button
+              type="button"
+              className="tbc-icon-btn"
+              aria-label={`Notifikasi (${totalNotifications} perlu ditinjau)`}
+              title={
+                totalNotifications > 0
+                  ? `${totalNotifications} item menunggu tinjauan`
+                  : 'Tidak ada notifikasi baru'
+              }
+              onClick={() => setActiveTab(pendingOfferCount > 0 ? 'chat' : 'proyek')}
+            >
+              <Bell size={18} strokeWidth={2} aria-hidden="true" />
+              {totalNotifications > 0 && <span className="tbc-bell-dot" aria-hidden="true" />}
+            </button>
+
+            <button
+              type="button"
+              className="tbc-user-chip"
+              onClick={() => setActiveTab('profil')}
+              aria-label="Buka profil saya"
+            >
+              <span className="tbc-user-avatar" aria-hidden="true">
+                {workspace.profile.avatarUrl ? (
+                  <img src={workspace.profile.avatarUrl} alt="" />
+                ) : (
+                  initials || 'P'
+                )}
+              </span>
+              <span className="tbc-user-name">{firstName}</span>
+            </button>
+          </div>
         </header>
 
         <main className="tbc-content">
@@ -597,19 +660,48 @@ export default function CustomerPage() {
             <ProjectsListTab
               projects={workspace.projects}
               activeProjectId={workspace.activeProjectId}
+              searchQuery={searchQuery}
               onOpenProject={(id) => {
                 setWorkspace((prev) => ({ ...prev, activeProjectId: id }))
                 setActiveTab('proyek')
               }}
+              onChatProject={(id) => {
+                setWorkspace((prev) => ({ ...prev, activeProjectId: id }))
+                setActiveTab('chat')
+              }}
               onCreateNewClick={() => setActiveTab('buat')}
+              onFindCandidatesClick={() => setActiveTab('kandidat')}
+              onViewOffersClick={() => setActiveTab('penawaran')}
+            />
+          )}
+
+          {activeTab === 'penawaran' && (
+            <OffersInboxTab
+              project={project}
+              projects={workspace.projects}
+              onSelectProject={(id) =>
+                setWorkspace((prev) => ({ ...prev, activeProjectId: id }))
+              }
+              onToggleInvite={handleToggleInvite}
+              onOpenChat={() => setActiveTab('chat')}
+              onManageProject={() => setActiveTab('proyek')}
             />
           )}
 
           {activeTab === 'chat' && (
             <ChatOfferTab
-              key={project.id}
               project={project}
-              onSendMessage={handleSendMessage}
+              projects={workspace.projects}
+              readCounts={readCounts}
+              onMarkThreadRead={markThreadRead}
+              onSelectProject={(id) =>
+                setWorkspace((prev) => ({ ...prev, activeProjectId: id }))
+              }
+              onOpenDetail={() => setActiveTab('proyek')}
+              onSendMessage={(text) => {
+                handleSendMessage(text)
+                markThreadRead(project.id, project.messages.length + 1)
+              }}
               onToggleOfferItem={handleToggleOfferItem}
               onApproveOffer={handleApproveOffer}
               onRejectOffer={handleRejectOffer}
@@ -621,6 +713,10 @@ export default function CustomerPage() {
             <ProjectApprovalTab
               key={project.id}
               project={project}
+              projects={workspace.projects}
+              onSelectProject={(id) =>
+                setWorkspace((prev) => ({ ...prev, activeProjectId: id }))
+              }
               onFundMilestone={handleFundMilestone}
               onApproveMilestone={handleApproveMilestone}
               onRequestRevision={handleRequestRevision}
@@ -633,7 +729,11 @@ export default function CustomerPage() {
           )}
 
           {activeTab === 'kandidat' && (
-            <CandidateFinderTab project={project} onToggleInvite={handleToggleInvite} />
+            <CandidateFinderTab
+              project={project}
+              onToggleInvite={handleToggleInvite}
+              onOpenChat={() => setActiveTab('chat')}
+            />
           )}
 
           {activeTab === 'buat' && (
@@ -641,7 +741,145 @@ export default function CustomerPage() {
           )}
 
           {activeTab === 'profil' && (
-            <CustomerProfileTab project={project} onSaveProfile={handleSaveProfile} />
+            <CustomerProfileTab
+              project={project}
+              projects={workspace.projects}
+              onSaveProfile={handleSaveProfile}
+            />
+          )}
+
+          {activeTab === 'pembayaran' && (
+            <section className="tbc-surface">
+              <div className="tbc-surface-head">
+                <div>
+                  <h2>Pembayaran ({project.id})</h2>
+                  <p>Catatan dana simulasi per milestone pada proyek {project.title}.</p>
+                </div>
+                <button
+                  type="button"
+                  className="tbc-btn tbc-btn-secondary tbc-btn-sm"
+                  onClick={() => setActiveTab('proyek')}
+                >
+                  Buka Milestone & Persetujuan
+                </button>
+              </div>
+              <div className="tbc-surface-pad overflow-x-auto">
+                <table className="tbc-table">
+                  <thead>
+                    <tr>
+                      <th>Milestone</th>
+                      <th>Tenggat</th>
+                      <th>Status</th>
+                      <th>Nominal (simulasi)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {project.milestones.map((m) => (
+                      <tr key={m.id}>
+                        <td><strong>{m.title}</strong></td>
+                        <td>{m.dueDate}</td>
+                        <td>
+                          <span className={m.status === 'Disetujui' ? 'tbc-status tbc-status-ok' : m.status === 'Sengketa terbuka' ? 'tbc-status tbc-status-danger' : 'tbc-status tbc-status-info'}>
+                            {m.status}
+                          </span>
+                        </td>
+                        <td><strong>{formatRupiah(m.amount)}</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {activeTab === 'favorit' && (
+            <section className="tbc-surface">
+              <div className="tbc-surface-head">
+                <div>
+                  <h2>Favorit Freelancer</h2>
+                  <p>Freelancer yang sudah Anda undang dari halaman Cari Freelancer.</p>
+                </div>
+                <button type="button" className="tbc-btn tbc-btn-primary tbc-btn-sm" onClick={() => setActiveTab('kandidat')}>
+                  Cari Freelancer
+                </button>
+              </div>
+              <div className="tbc-surface-pad">
+                {workspace.candidates.filter((c) => c.invited).length === 0 ? (
+                  <p className="m-0 text-[13px] text-[#475569]">
+                    Belum ada freelancer yang disimpan atau diundang.
+                  </p>
+                ) : (
+                  <div className="tbc-projects-list">
+                    {workspace.candidates
+                      .filter((c) => c.invited)
+                      .map((c) => (
+                        <div key={c.id} className="tbc-proj-card">
+                          <span className="tbc-proj-glyph" aria-hidden="true">
+                            <Heart size={18} strokeWidth={2} />
+                          </span>
+                          <div className="tbc-proj-info">
+                            <h3>{c.displayName}</h3>
+                            <p className="tbc-proj-meta">{c.roleTitle} · {c.experience}</p>
+                          </div>
+                          <span className="tbc-status tbc-status-ok">{c.availability}</span>
+                          <button
+                            type="button"
+                            className="tbc-btn tbc-btn-secondary tbc-btn-sm"
+                            onClick={() => handleToggleInvite(c.id)}
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
+          {activeTab === 'ulasan' && (
+            <section className="tbc-surface">
+              <div className="tbc-surface-head">
+                <div>
+                  <h2>Ulasan & Rating</h2>
+                  <p>Ulasan hanya dapat diberikan setelah seluruh milestone proyek selesai.</p>
+                </div>
+              </div>
+              <div className="tbc-surface-pad">
+                {workspace.projects.filter((p) => p.milestones.length > 0 && p.milestones.every((m) => m.status === 'Disetujui')).length === 0 ? (
+                  <p className="m-0 text-[13px] text-[#475569]">
+                    Belum ada proyek yang selesai untuk diberi ulasan.
+                  </p>
+                ) : (
+                  <div className="tbc-projects-list">
+                    {workspace.projects
+                      .filter((p) => p.milestones.length > 0 && p.milestones.every((m) => m.status === 'Disetujui'))
+                      .map((p) => (
+                        <div key={p.id} className="tbc-proj-card">
+                          <span className="tbc-proj-glyph is-violet" aria-hidden="true">
+                            <Star size={18} strokeWidth={2} />
+                          </span>
+                          <div className="tbc-proj-info">
+                            <h3>{p.title}</h3>
+                            <p className="tbc-proj-meta">{p.id} · {p.freelancerLabel}</p>
+                          </div>
+                          <span className="tbc-status tbc-status-ok">Selesai</span>
+                          <button
+                            type="button"
+                            className="tbc-btn tbc-btn-secondary tbc-btn-sm"
+                            onClick={() => {
+                              setWorkspace((prev) => ({ ...prev, activeProjectId: p.id }))
+                              setActiveTab('proyek')
+                            }}
+                          >
+                            Lihat proyek
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </section>
           )}
         </main>
       </div>
