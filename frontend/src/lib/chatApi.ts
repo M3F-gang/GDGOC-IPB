@@ -96,7 +96,10 @@ export function useSendProjectMessage() {
     onSuccess: (created) => {
       qc.setQueryData<ApiChatMessage[]>(
         ['api', 'messages', created.project_id],
-        (prev) => (prev ? [...prev.filter((m) => m.id !== created.id), created] : [created]),
+        (prev) => {
+          const merged = prev ? [...prev.filter((m) => m.id !== created.id), created] : [created]
+          return merged.sort((a, b) => a.id - b.id)
+        },
       )
     },
   })

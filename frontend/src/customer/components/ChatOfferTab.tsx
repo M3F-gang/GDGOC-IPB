@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useProfile } from '../../accounts'
 import {
@@ -39,6 +39,7 @@ export default function ChatOfferTab({
   const [selectedApiProjectId, setSelectedApiProjectId] = useState<number | null>(null)
   const [newProjName, setNewProjName] = useState('')
   const [inviteEmail, setInviteEmail] = useState('')
+  const chatEndRef = useRef<HTMLDivElement>(null)
 
   const { data: account } = useProfile()
   const isLoggedIn = Boolean(account)
@@ -48,6 +49,7 @@ export default function ChatOfferTab({
   const apiProjects = apiProjectsQuery.data ?? []
 
   const liveProjectId = isLoggedIn ? (selectedApiProjectId ?? apiProjects[0]?.id ?? null) : null
+  const activeApiProject = apiProjects.find((p) => p.id === liveProjectId) ?? null
   const liveMessagesQuery = useProjectMessages(liveProjectId)
   const sendLiveMessage = useSendProjectMessage()
   const createProject = useCreateProject()
@@ -75,6 +77,17 @@ export default function ChatOfferTab({
   const selectedTotal = calculateSelectedOfferTotal(project.offerItems)
   const selectedCount = project.offerItems.filter((i) => i.selected).length
   const offerLocked = project.offerStatus !== 'Menunggu persetujuan Anda'
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [displayMessages.length, liveProjectId])
+
+  function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      event.currentTarget.form?.requestSubmit()
+    }
+  }
 
   async function handleSendChat(event: FormEvent) {
     event.preventDefault()
@@ -220,15 +233,27 @@ export default function ChatOfferTab({
               <span className="tbc-status tbc-status-muted">{displayMessages.length} pesan</span>
             </div>
             <p>
-              {usingLiveChat
-                ? 'Tersinkron otomatis setiap 2,5 detik dengan backend MySQL.'
+              {usingLiveChat && activeApiProject
+                ? `Proyek #${activeApiProject.id} · ${activeApiProject.name} (auto-sync 2,5 dtk)`
                 : 'Semua permintaan tercatat dalam satu alur agar mudah ditelusuri.'}
             </p>
           </div>
 
           <div className="tbc-chat-body tbc-grow" aria-live="polite">
-            {usingLiveChat && liveMessagesQuery.isPending ? (
-              <p className="text-[13px] text-[#475569]">Memuat pesan...</p>
+            {isLoggedIn && apiProjectsQuery.isError ? (
+              <p role="alert" className="tbc-notice-err">
+                {apiProjectsQuery.error instanceof Error
+                  ? apiProjectsQuery.error.message
+                  : 'Gagal memuat daftar proyek dari server.'}
+              </p>
+            ) : usingLiveChat && liveMessagesQuery.isError ? (
+              <p role="alert" className="tbc-notice-err">
+                {liveMessagesQuery.error instanceof Error
+                  ? liveMessagesQuery.error.message
+                  : 'Gagal memuat pesan dari server.'}
+              </p>
+            ) : usingLiveChat && liveMessagesQuery.isPending ? (
+              <p className="text-[13px] text-[#475569]">Memuat pesan dari server...</p>
             ) : displayMessages.length === 0 ? (
               <p className="text-[13px] text-[#475569]">
                 Belum ada percakapan. Kirim pesan pertama melalui kolom di bawah.
@@ -251,6 +276,7 @@ export default function ChatOfferTab({
                 </div>
               ))
             )}
+            <div ref={chatEndRef} />
           </div>
 
           <form className="tbc-chat-composer" onSubmit={handleSendChat}>
@@ -263,7 +289,8 @@ export default function ChatOfferTab({
               rows={2}
               value={composer}
               onChange={(e) => setComposer(e.target.value)}
-              placeholder="Tulis pesan untuk freelancer..."
+              onKeyDown={handleComposerKeyDown}
+              placeholder="Tulis pesan untuk freelancer... (Enter kirim, Shift+Enter baris baru)"
             />
             <div className="tbc-composer-foot">
               <span className="text-[12px] text-[#475569]">

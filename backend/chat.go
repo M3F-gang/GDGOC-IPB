@@ -19,9 +19,16 @@ type chatMessage struct {
 }
 
 func (a api) listMessages(c *gin.Context) {
-	after, _ := strconv.ParseInt(c.Query("after"), 10, 64)
-	if after < 0 {
-		after = 0
+	// Reject non-numeric cursors instead of silently returning the entire history.
+	afterRaw := strings.TrimSpace(c.Query("after"))
+	var after int64
+	if afterRaw != "" {
+		parsed, err := strconv.ParseInt(afterRaw, 10, 64)
+		if err != nil || parsed < 0 {
+			fail(c, 400, "Parameter after tidak valid.")
+			return
+		}
+		after = parsed
 	}
 	rows, err := a.pool.QueryContext(
 		c.Request.Context(),
