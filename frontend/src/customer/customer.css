@@ -577,6 +577,50 @@
   border-radius: 0 4px 4px 0;
 }
 
+.tbc-live-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+}
+
+.tbc-live-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tbc-live-select {
+  width: auto;
+  min-width: 190px;
+}
+
+.tbc-live-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tbc-live-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tbc-input-sm {
+  min-height: 36px;
+  padding: 5px 10px;
+  width: 170px;
+  font-size: 12.5px;
+}
+
 .tbc-split-chat {
   align-items: stretch;
 }

@@ -1,5 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { useAccountAction, useProfile } from './accounts'
+import {
+  formatChatTime,
+  useMyProjects,
+  useProjectMessages,
+  useSendProjectMessage,
+} from './lib/chatApi'
 import './Freelancer.css'
 
 type Section = 'proyek' | 'cari' | 'chat' | 'pendapatan'
@@ -139,7 +145,16 @@ export default function Freelancer() {
   const [activeId, setActiveId] = useState<number>(1)
   const [proofInput, setProofInput] = useState('')
   const [chatInput, setChatInput] = useState('')
+  const [chatError, setChatError] = useState('')
   const [analyzedMsg, setAnalyzedMsg] = useState<string | null>(null)
+  const [apiProjectId, setApiProjectId] = useState<number | null>(null)
+
+  const apiProjectsQuery = useMyProjects(Boolean(account))
+  const apiProjects = apiProjectsQuery.data ?? []
+  const resolvedApiProjectId = account ? (apiProjectId ?? apiProjects[0]?.id ?? null) : null
+  const usingLiveChat = resolvedApiProjectId !== null
+  const liveMessagesQuery = useProjectMessages(resolvedApiProjectId)
+  const sendLiveMessage = useSendProjectMessage()
 
   const activeProject = projects.find(p => p.id === activeId) || projects[0]
 
@@ -158,10 +173,21 @@ export default function Freelancer() {
     setProofInput('')
   }
 
-  function sendMessage(e: FormEvent) {
+  async function sendMessage(e: FormEvent) {
     e.preventDefault()
-    if (!chatInput.trim()) return
-    const nextMsg: ChatMessage = { id: Date.now(), sender: 'freelancer', text: chatInput.trim(), time: 'Baru saja' }
+    const body = chatInput.trim()
+    if (!body) return
+    setChatError('')
+    if (usingLiveChat && resolvedApiProjectId !== null) {
+      try {
+        await sendLiveMessage.mutateAsync({ projectId: resolvedApiProjectId, body })
+        setChatInput('')
+      } catch (err) {
+        setChatError(err instanceof Error ? err.message : 'Gagal mengirim pesan.')
+      }
+      return
+    }
+    const nextMsg: ChatMessage = { id: Date.now(), sender: 'freelancer', text: body, time: 'Baru saja' }
     setProjects(prev => prev.map(p => p.id !== activeProject.id ? p : { ...p, messages: [...p.messages, nextMsg] }))
     setChatInput('')
   }
@@ -292,26 +318,56 @@ export default function Freelancer() {
 
       {section === 'chat' && <section className="fl-card">
         <div className="fl-chat-head">
-          <h2>Chat: {activeProject.client}</h2>
-          <select value={activeProject.id} onChange={e => { setActiveId(Number(e.target.value)); setAnalyzedMsg(null) }}>
-            {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          <h2>{usingLiveChat ? `Chat Live (#${resolvedApiProjectId})` : `Chat: ${activeProject.client}`}</h2>
+          {usingLiveChat ? (
+            <select value={resolvedApiProjectId ?? ''} onChange={e => { setApiProjectId(Number(e.target.value)); setAnalyzedMsg(null) }}>
+              {apiProjects.map(p => <option key={p.id} value={p.id}>#{p.id} · {p.name}</option>)}
+            </select>
+          ) : (
+            <select value={activeProject.id} onChange={e => { setActiveId(Number(e.target.value)); setAnalyzedMsg(null) }}>
+              {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
         </div>
 
+        {chatError && <p role="alert" className="fl-sub" style={{ color: '#b91c1c' }}>{chatError}</p>}
+
         <div className="fl-chat-box">
-          {activeProject.messages.map(msg => (
-            <div key={msg.id} className={`fl-msg ${msg.sender}`}>
-              <p>{msg.text}</p>
-              <div className="fl-msg-foot">
-                <small>{msg.time}</small>
-                {msg.sender === 'klien' && (
-                  <button type="button" className="fl-analyze-btn" onClick={() => setAnalyzedMsg(msg.text)}>
-                    Analisis AI
-                  </button>
-                )}
+          {usingLiveChat ? (
+            liveMessagesQuery.isPending ? (
+              <p className="fl-sub">Memuat pesan...</p>
+            ) : (liveMessagesQuery.data ?? []).length === 0 ? (
+              <p className="fl-sub">Belum ada pesan pada proyek ini.</p>
+            ) : (
+              (liveMessagesQuery.data ?? []).map(msg => (
+                <div key={msg.id} className={`fl-msg ${msg.sender_role === 'Pelanggan biasa' ? 'klien' : 'freelancer'}`}>
+                  <p>{msg.body}</p>
+                  <div className="fl-msg-foot">
+                    <small>{msg.sender_name} · {formatChatTime(msg.created_at)}</small>
+                    {msg.sender_role === 'Pelanggan biasa' && (
+                      <button type="button" className="fl-analyze-btn" onClick={() => setAnalyzedMsg(msg.body)}>
+                        Analisis AI
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )
+          ) : (
+            activeProject.messages.map(msg => (
+              <div key={msg.id} className={`fl-msg ${msg.sender}`}>
+                <p>{msg.text}</p>
+                <div className="fl-msg-foot">
+                  <small>{msg.time}</small>
+                  {msg.sender === 'klien' && (
+                    <button type="button" className="fl-analyze-btn" onClick={() => setAnalyzedMsg(msg.text)}>
+                      Analisis AI
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
 
         {analyzedMsg && <div className="fl-ai-box">

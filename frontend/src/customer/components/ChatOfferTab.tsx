@@ -1,5 +1,19 @@
 import { useState, type FormEvent } from 'react'
-import { calculateSelectedOfferTotal, formatRupiah } from '../data'
+import { Link } from 'react-router-dom'
+import { useProfile } from '../../accounts'
+import {
+  formatChatTime,
+  useCreateProject,
+  useInviteFreelancer,
+  useMyProjects,
+  useProjectMessages,
+  useSendProjectMessage,
+} from '../../lib/chatApi'
+import {
+  calculateSelectedOfferTotal,
+  detectAmbiguousPhrases,
+  formatRupiah,
+} from '../data'
 import type { CustomerProjectState } from '../types'
 
 type Props = {
@@ -22,12 +36,47 @@ export default function ChatOfferTab({
   const [composer, setComposer] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const [feedback, setFeedback] = useState('')
+  const [selectedApiProjectId, setSelectedApiProjectId] = useState<number | null>(null)
+  const [newProjName, setNewProjName] = useState('')
+  const [inviteEmail, setInviteEmail] = useState('')
+
+  const { data: account } = useProfile()
+  const isLoggedIn = Boolean(account)
+  const isCustomerAccount = account?.role === 'Pelanggan biasa'
+
+  const apiProjectsQuery = useMyProjects(isLoggedIn)
+  const apiProjects = apiProjectsQuery.data ?? []
+
+  const liveProjectId = isLoggedIn ? (selectedApiProjectId ?? apiProjects[0]?.id ?? null) : null
+  const liveMessagesQuery = useProjectMessages(liveProjectId)
+  const sendLiveMessage = useSendProjectMessage()
+  const createProject = useCreateProject()
+  const inviteFreelancer = useInviteFreelancer()
+
+  const usingLiveChat = isLoggedIn && liveProjectId !== null
+  const displayMessages = usingLiveChat
+    ? (liveMessagesQuery.data ?? []).map((m) => ({
+        id: String(m.id),
+        senderLabel: m.sender_role === 'Pelanggan biasa' ? `${m.sender_name} (Anda)` : `${m.sender_name} (Freelancer)`,
+        isClient: m.sender_role === 'Pelanggan biasa',
+        text: m.body,
+        timestamp: formatChatTime(m.created_at),
+        ambiguousPhrases: m.sender_role === 'Pelanggan biasa' ? detectAmbiguousPhrases(m.body) : [],
+      }))
+    : project.messages.map((m) => ({
+        id: m.id,
+        senderLabel: m.sender === 'Klien' ? 'Anda' : 'Freelancer',
+        isClient: m.sender === 'Klien',
+        text: m.text,
+        timestamp: m.timestamp,
+        ambiguousPhrases: m.ambiguousPhrases,
+      }))
 
   const selectedTotal = calculateSelectedOfferTotal(project.offerItems)
   const selectedCount = project.offerItems.filter((i) => i.selected).length
   const offerLocked = project.offerStatus !== 'Menunggu persetujuan Anda'
 
-  function handleSendChat(event: FormEvent) {
+  async function handleSendChat(event: FormEvent) {
     event.preventDefault()
     const clean = composer.trim()
     if (!clean) {
@@ -35,9 +84,47 @@ export default function ChatOfferTab({
       return
     }
     setErrorMsg('')
+    if (usingLiveChat && liveProjectId !== null) {
+      try {
+        await sendLiveMessage.mutateAsync({ projectId: liveProjectId, body: clean })
+        setComposer('')
+        setFeedback('Pesan tersimpan di server dan dikirim ke freelancer.')
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Gagal mengirim pesan.')
+      }
+      return
+    }
     onSendMessage(clean)
     setComposer('')
-    setFeedback('Pesan terkirim ke ruang proyek.')
+    setFeedback('Pesan terkirim ke simulasi lokal.')
+  }
+
+  async function handleCreateApiProject(event: FormEvent) {
+    event.preventDefault()
+    const clean = newProjName.trim()
+    if (!clean) return
+    setErrorMsg('')
+    try {
+      const created = await createProject.mutateAsync(clean)
+      setSelectedApiProjectId(created.id)
+      setNewProjName('')
+      setFeedback(`Proyek backend #${created.id} dibuat. Undang freelancer lewat email untuk mulai chat.`)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat proyek.')
+    }
+  }
+
+  async function handleInvite(event: FormEvent) {
+    event.preventDefault()
+    if (!liveProjectId || !inviteEmail.trim()) return
+    setErrorMsg('')
+    try {
+      await inviteFreelancer.mutateAsync({ projectId: liveProjectId, email: inviteEmail.trim() })
+      setInviteEmail('')
+      setFeedback('Freelancer berhasil ditambahkan ke proyek chat ini.')
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengundang freelancer.')
+    }
   }
 
   function handleApprove() {
@@ -57,29 +144,103 @@ export default function ChatOfferTab({
       {feedback && <p role="status" className="tbc-notice-ok">{feedback}</p>}
       {errorMsg && <p role="alert" className="tbc-notice-err">{errorMsg}</p>}
 
+      {isLoggedIn ? (
+        <div className="tbc-live-bar">
+          <div className="tbc-live-bar-left">
+            <span className="tbc-status tbc-status-ok">Chat Live (MySQL)</span>
+            {apiProjects.length > 0 ? (
+              <select
+                className="tbc-switcher-select tbc-live-select"
+                aria-label="Pilih proyek chat server"
+                value={selectedApiProjectId ?? ''}
+                onChange={(e) => setSelectedApiProjectId(Number(e.target.value))}
+              >
+                {apiProjects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    #{p.id} · {p.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-[12.5px] text-[#334155]">
+                Belum ada proyek backend. Buat proyek untuk mulai chat real-time.
+              </span>
+            )}
+          </div>
+
+          {isCustomerAccount && (
+            <div className="tbc-live-actions">
+              <form className="tbc-live-inline" onSubmit={handleCreateApiProject}>
+                <input
+                  className="tbc-input tbc-input-sm"
+                  value={newProjName}
+                  onChange={(e) => setNewProjName(e.target.value)}
+                  placeholder="Proyek chat baru..."
+                />
+                <button type="submit" className="tbc-btn tbc-btn-quiet" disabled={createProject.isPending}>
+                  Buat
+                </button>
+              </form>
+              {liveProjectId !== null && (
+                <form className="tbc-live-inline" onSubmit={handleInvite}>
+                  <input
+                    className="tbc-input tbc-input-sm"
+                    type="email"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="Email freelancer..."
+                  />
+                  <button type="submit" className="tbc-btn tbc-btn-cobalt" disabled={inviteFreelancer.isPending}>
+                    Undang
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="tbc-live-bar">
+          <div className="tbc-live-bar-left">
+            <span className="tbc-status tbc-status-muted">Simulasi lokal</span>
+            <span className="text-[12.5px] text-[#475569]">
+              Masuk untuk mengaktifkan chat live antar akun pelanggan & freelancer.
+            </span>
+          </div>
+          <Link to="/login" className="tbc-btn tbc-btn-secondary">
+            Masuk akun
+          </Link>
+        </div>
+      )}
+
       <div className="tbc-split tbc-split-chat">
         <section className="tbc-surface tbc-card-flex" aria-labelledby="chat-heading">
           <div className="tbc-surface-head tbc-head-aligned">
             <div className="tbc-head-row">
               <h2 id="chat-heading">Percakapan proyek</h2>
-              <span className="tbc-status tbc-status-muted">{project.messages.length} pesan</span>
+              <span className="tbc-status tbc-status-muted">{displayMessages.length} pesan</span>
             </div>
-            <p>Semua permintaan tercatat dalam satu alur agar mudah ditelusuri.</p>
+            <p>
+              {usingLiveChat
+                ? 'Tersinkron otomatis setiap 2,5 detik dengan backend MySQL.'
+                : 'Semua permintaan tercatat dalam satu alur agar mudah ditelusuri.'}
+            </p>
           </div>
 
           <div className="tbc-chat-body tbc-grow" aria-live="polite">
-            {project.messages.length === 0 ? (
+            {usingLiveChat && liveMessagesQuery.isPending ? (
+              <p className="text-[13px] text-[#475569]">Memuat pesan...</p>
+            ) : displayMessages.length === 0 ? (
               <p className="text-[13px] text-[#475569]">
                 Belum ada percakapan. Kirim pesan pertama melalui kolom di bawah.
               </p>
             ) : (
-              project.messages.map((msg) => (
+              displayMessages.map((msg) => (
                 <div
                   key={msg.id}
-                  className={msg.sender === 'Klien' ? 'tbc-msg tbc-msg-client' : 'tbc-msg tbc-msg-freelancer'}
+                  className={msg.isClient ? 'tbc-msg tbc-msg-client' : 'tbc-msg tbc-msg-freelancer'}
                 >
                   <span className="tbc-msg-meta">
-                    {msg.sender === 'Klien' ? 'Anda' : 'Freelancer'} · {msg.timestamp}
+                    {msg.senderLabel} · {msg.timestamp}
                   </span>
                   <p className="tbc-msg-text">{msg.text}</p>
                   {msg.ambiguousPhrases.length > 0 && (
@@ -105,9 +266,15 @@ export default function ChatOfferTab({
               placeholder="Tulis pesan untuk freelancer..."
             />
             <div className="tbc-composer-foot">
-              <span className="text-[12px] text-[#475569]">Terkirim sebagai pelanggan</span>
-              <button type="submit" className="tbc-btn tbc-btn-cobalt">
-                Kirim pesan
+              <span className="text-[12px] text-[#475569]">
+                {usingLiveChat ? `Terkirim sebagai ${account?.name}` : 'Terkirim sebagai pelanggan (simulasi)'}
+              </span>
+              <button
+                type="submit"
+                className="tbc-btn tbc-btn-cobalt"
+                disabled={sendLiveMessage.isPending}
+              >
+                {sendLiveMessage.isPending ? 'Mengirim...' : 'Kirim pesan'}
               </button>
             </div>
           </form>
@@ -133,32 +300,38 @@ export default function ChatOfferTab({
           </div>
 
           <div className="tbc-ledger-list tbc-grow">
-            {project.offerItems.map((item) => (
-              <div
-                key={item.id}
-                className={item.selected ? 'tbc-ledger-row is-selected' : 'tbc-ledger-row'}
-              >
-                <div className="tbc-offer-top">
-                  <label className="tbc-offer-check">
-                    <input
-                      type="checkbox"
-                      checked={item.selected}
-                      disabled={offerLocked}
-                      onChange={() => onToggleOfferItem(item.id)}
-                      className="h-4 w-4 accent-[#0b5b98]"
-                    />
-                    <span className="tbc-offer-title">{item.label}</span>
-                  </label>
-                  <strong className="tbc-offer-price">
-                    {formatRupiah(item.price)}
-                  </strong>
-                </div>
-                <p className="tbc-offer-desc">
-                  <span className="tbc-inline-clause">{item.clauseRef}</span>
-                  {item.reason}
-                </p>
+            {project.offerItems.length === 0 ? (
+              <div className="tbc-surface-pad text-[13px] text-[#475569]">
+                Belum ada penawaran tambahan untuk proyek ini.
               </div>
-            ))}
+            ) : (
+              project.offerItems.map((item) => (
+                <div
+                  key={item.id}
+                  className={item.selected ? 'tbc-ledger-row is-selected' : 'tbc-ledger-row'}
+                >
+                  <div className="tbc-offer-top">
+                    <label className="tbc-offer-check">
+                      <input
+                        type="checkbox"
+                        checked={item.selected}
+                        disabled={offerLocked}
+                        onChange={() => onToggleOfferItem(item.id)}
+                        className="h-4 w-4 accent-[#0b5b98]"
+                      />
+                      <span className="tbc-offer-title">{item.label}</span>
+                    </label>
+                    <strong className="tbc-offer-price">
+                      {formatRupiah(item.price)}
+                    </strong>
+                  </div>
+                  <p className="tbc-offer-desc">
+                    <span className="tbc-inline-clause">{item.clauseRef}</span>
+                    {item.reason}
+                  </p>
+                </div>
+              ))
+            )}
           </div>
 
           <div className="tbc-ledger-total">
