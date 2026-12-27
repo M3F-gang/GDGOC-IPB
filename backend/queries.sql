@@ -1,7 +1,11 @@
 -- name: Register :execlastid
 INSERT INTO users(name,email,password_hash,role) VALUES (?,?,?,?);
 -- name: Credentials :one
-SELECT id,password_hash FROM users WHERE email=?;
+SELECT id,password_hash,role FROM users WHERE email=?;
+-- name: GoogleAccount :one
+SELECT u.id,u.role FROM users u JOIN google_accounts g ON g.user_id=u.id WHERE g.subject=? FOR UPDATE;
+-- name: LinkGoogle :exec
+INSERT INTO google_accounts(subject,user_id) VALUES (?,?);
 -- name: NewSession :exec
 INSERT INTO sessions(digest,user_id,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 7 DAY));
 -- name: EndSession :exec

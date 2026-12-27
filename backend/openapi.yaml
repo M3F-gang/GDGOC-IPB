@@ -136,6 +136,60 @@
         }
       }
     },
+    "/login/google": {
+      "get": {
+        "summary": "Mulai login Google untuk pelanggan",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Jika aktif, server menetapkan cookie tb_google selama 10 menit dan mengirim clientId serta nonce untuk Google Identity Services.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["enabled"],
+                  "properties": {
+                    "enabled": { "type": "boolean" },
+                    "clientId": { "type": "string" },
+                    "nonce": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Masuk atau daftar sebagai pelanggan dengan Google",
+        "security": [],
+        "parameters": [
+          { "in": "cookie", "name": "tb_google", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["credential"],
+                "properties": {
+                  "credential": { "type": "string", "description": "ID token dari Google Identity Services" },
+                  "password": { "type": "string", "format": "password", "description": "Kata sandi TrustBridge saat menautkan akun pelanggan lama" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "Sesi pelanggan dibuat melalui cookie tb_session" },
+          "400": { "description": "Permintaan tidak valid" },
+          "401": { "description": "Token, nonce, email, atau kata sandi tidak valid" },
+          "403": { "description": "Akun bukan pelanggan" },
+          "409": { "description": "Kode password_required meminta konfirmasi kata sandi. Konflik lain menandakan akun sudah ditautkan." },
+          "503": { "description": "Login Google belum dikonfigurasi" }
+        }
+      }
+    },
     "/login": {
       "post": {
         "summary": "Masuk",

@@ -36,18 +36,19 @@ func (q *Queries) CreateProject(ctx context.Context, name string) (int64, error)
 }
 
 const credentials = `-- name: Credentials :one
-SELECT id,password_hash FROM users WHERE email=?
+SELECT id,password_hash,role FROM users WHERE email=?
 `
 
 type CredentialsRow struct {
 	ID           int64  `json:"id"`
 	PasswordHash string `json:"password_hash"`
+	Role         string `json:"role"`
 }
 
 func (q *Queries) Credentials(ctx context.Context, email string) (CredentialsRow, error) {
 	row := q.db.QueryRowContext(ctx, credentials, email)
 	var i CredentialsRow
-	err := row.Scan(&i.ID, &i.PasswordHash)
+	err := row.Scan(&i.ID, &i.PasswordHash, &i.Role)
 	return i, err
 }
 
@@ -100,6 +101,36 @@ func (q *Queries) Freelancer(ctx context.Context, email string) (int64, error) {
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const googleAccount = `-- name: GoogleAccount :one
+SELECT u.id,u.role FROM users u JOIN google_accounts g ON g.user_id=u.id WHERE g.subject=? FOR UPDATE
+`
+
+type GoogleAccountRow struct {
+	ID   int64  `json:"id"`
+	Role string `json:"role"`
+}
+
+func (q *Queries) GoogleAccount(ctx context.Context, subject string) (GoogleAccountRow, error) {
+	row := q.db.QueryRowContext(ctx, googleAccount, subject)
+	var i GoogleAccountRow
+	err := row.Scan(&i.ID, &i.Role)
+	return i, err
+}
+
+const linkGoogle = `-- name: LinkGoogle :exec
+INSERT INTO google_accounts(subject,user_id) VALUES (?,?)
+`
+
+type LinkGoogleParams struct {
+	Subject string `json:"subject"`
+	UserID  int64  `json:"user_id"`
+}
+
+func (q *Queries) LinkGoogle(ctx context.Context, arg LinkGoogleParams) error {
+	_, err := q.db.ExecContext(ctx, linkGoogle, arg.Subject, arg.UserID)
+	return err
 }
 
 const myProjects = `-- name: MyProjects :many

@@ -104,6 +104,12 @@ func (a api) auth(c *gin.Context) {
 			return
 		}
 	}
+	startSession(c, tx, id)
+}
+
+func startSession(c *gin.Context, tx *sql.Tx, id int64) {
+	ctx := c.Request.Context()
+	q := db.New(tx)
 	raw := make([]byte, 32)
 	rand.Read(raw)
 	token := hex.EncodeToString(raw)
@@ -112,6 +118,9 @@ func (a api) auth(c *gin.Context) {
 		return
 	}
 	setCookie(c, token, 604800)
+	if _, err := c.Cookie(googleCookie); err == nil {
+		setGoogleCookie(c, "", -1)
+	}
 	c.Status(204)
 }
 func (a api) logout(c *gin.Context) {

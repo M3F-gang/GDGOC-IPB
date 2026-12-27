@@ -22,8 +22,9 @@ import (
 var files embed.FS
 
 type api struct {
-	pool *sql.DB
-	q    *db.Queries
+	pool   *sql.DB
+	q      *db.Queries
+	google *googleAuth
 }
 
 func main() {
@@ -55,12 +56,27 @@ func run() error {
 	if err = goose.UpContext(ctx, pool, "migrations"); err != nil {
 		return err
 	}
-	a := api{pool: pool, q: db.New(pool)}
+	a := api{pool: pool, q: db.New(pool), google: newGoogleAuth(os.Getenv("GOOGLE_CLIENT_ID"))}
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	finished := make(chan struct{})
 	go func() { defer close(finished); a.runWorker(workerCtx) }()
 	defer func() { stopWorker(); <-finished }()
 	gin.SetMode(gin.ReleaseMode)
+	srv := http.Server{Addr: "127.0.0.1:8080", Handler: a.handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	done := make(chan error, 1)
+	go func() { done <- srv.ListenAndServe() }()
+	slog.Info("listening", "addr", srv.Addr)
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		shutdown, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		return srv.Shutdown(shutdown)
+	}
+}
+
+func (a api) handler() http.Handler {
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
 		start := time.Now()
@@ -71,7 +87,7 @@ func run() error {
 	r.GET("/openapi.yaml", func(c *gin.Context) { c.Data(200, "application/yaml", spec) })
 	v := r.Group("/api")
 	v.GET("/health", func(c *gin.Context) {
-		if pool.PingContext(c.Request.Context()) != nil {
+		if a.pool.PingContext(c.Request.Context()) != nil {
 			fail(c, 503, "Database offline")
 			return
 		}
@@ -79,6 +95,8 @@ func run() error {
 	})
 	v.POST("/register", a.auth)
 	v.POST("/login", a.auth)
+	v.GET("/login/google", a.googleConfig)
+	v.POST("/login/google", a.googleLogin)
 	v.POST("/admin/login", a.auth)
 	v.POST("/logout", a.logout)
 	secure := v.Group("", a.session)
@@ -93,16 +111,5 @@ func run() error {
 	project.POST("/messages", a.postMessage)
 	project.POST("/analyses", a.enqueue)
 	project.GET("/analyses/:job/events", a.events)
-	srv := http.Server{Addr: "127.0.0.1:8080", Handler: http.NewCrossOriginProtection().Handler(r), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
-	done := make(chan error, 1)
-	go func() { done <- srv.ListenAndServe() }()
-	slog.Info("listening", "addr", srv.Addr)
-	select {
-	case err := <-done:
-		return err
-	case <-ctx.Done():
-		shutdown, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
-		return srv.Shutdown(shutdown)
-	}
+	return http.NewCrossOriginProtection().Handler(r)
 }

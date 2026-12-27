@@ -16,9 +16,22 @@ type Analysis struct {
 	Result    string `json:"result"`
 }
 
+type GoogleAccount struct {
+	Subject string `json:"subject"`
+	UserID  int64  `json:"user_id"`
+}
+
 type Member struct {
 	ProjectID int64 `json:"project_id"`
 	UserID    int64 `json:"user_id"`
+}
+
+type Message struct {
+	ID        int64     `json:"id"`
+	ProjectID int64     `json:"project_id"`
+	SenderID  int64     `json:"sender_id"`
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type Project struct {

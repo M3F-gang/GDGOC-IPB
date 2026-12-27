@@ -5,6 +5,7 @@ import { ArrowLeft, LoaderCircle, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAccountAction, useProfile, type Role } from './accounts'
+import CustomerGoogleLogin from './CustomerGoogleLogin'
 import './Login.css'
 
 export default function Login({ adminOnly = false }: { adminOnly?: boolean }) {
@@ -12,8 +13,9 @@ export default function Login({ adminOnly = false }: { adminOnly?: boolean }) {
   const action = useAccountAction()
   const busy = action.isPending
   const [role, setRole] = useState<Role | null>(null)
+  const [linkToken, setLinkToken] = useState('')
   const panel = useRef<HTMLDivElement>(null)
-  const title = profile ? 'Profil saya' : adminOnly ? 'Masuk Admin' : role === 'Freelancer' ? 'Daftar sebagai freelancer' : role ? 'Daftar sebagai pelanggan' : 'Masuk'
+  const title = profile ? 'Profil saya' : adminOnly ? 'Masuk Admin' : linkToken ? 'Hubungkan akun Google' : role === 'Freelancer' ? 'Daftar sebagai freelancer' : role ? 'Daftar sebagai pelanggan' : 'Masuk'
 
   useLayoutEffect(() => {
     document.title = title + ' | TrustBridge'
@@ -26,19 +28,37 @@ export default function Login({ adminOnly = false }: { adminOnly?: boolean }) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (linkToken) {
+      const password = String(new FormData(event.currentTarget).get('password'))
+      action.mutate({ type: 'login/google', credential: linkToken, password })
+      return
+    }
     action.mutate({ type: role && !adminOnly ? 'register' : 'login', data: new FormData(event.currentTarget), role: adminOnly ? 'Admin' : role, destination: adminOnly ? '/admin' : role === 'Freelancer' ? '/freelancer' : role ? '/pelanggan' : '/' })
   }
 
   function choose(next: Role | null) {
     action.reset()
+    setLinkToken('')
     setRole(next)
     panel.current?.focus()
+  }
+
+  function loginGoogle(credential: string) {
+    action.mutate({ type: 'login/google', credential }, {
+      onError(error) {
+        if ('code' in error && error.code === 'password_required') {
+          action.reset()
+          setLinkToken(credential)
+          panel.current?.focus()
+        }
+      },
+    })
   }
 
   return <div className="auth">
     <header className="auth-header flex items-center justify-between gap-3 self-start pb-4">
       <Link to="/" className="label">TrustBridge</Link>
-      {!adminOnly && !profile && !isPending && <Button disabled={busy} className="h-auto font-extrabold"
+      {!adminOnly && !profile && !isPending && !linkToken && <Button disabled={busy} className="h-auto font-extrabold"
         onClick={() => choose(role === 'Freelancer' ? 'Pelanggan biasa' : 'Freelancer')}>
         {role === 'Freelancer' ? 'Daftar sebagai pelanggan' : 'Daftar sebagai freelancer'}
       </Button>}
@@ -50,6 +70,15 @@ export default function Login({ adminOnly = false }: { adminOnly?: boolean }) {
         {isPending ? <p role="status">Memuat profil…</p> : profile ? <>
           <p>{profile.email}</p><p>{profile.role}</p>
           <Button disabled={busy} onClick={() => action.mutate({ type: 'logout' })}><LogOut aria-hidden />Keluar</Button>
+        </> : linkToken ? <>
+          <p>Email Google ini sudah terdaftar. Masukkan kata sandi TrustBridge sekali untuk menghubungkan kedua akun.</p>
+          <form className="grid gap-4 text-[.92rem] font-bold" onSubmit={submit}>
+            <label>Kata sandi TrustBridge<Input name="password" type="password" autoComplete="current-password" minLength={8} required /></label>
+            <Button type="submit" className="h-auto py-3.5 text-base font-extrabold" disabled={busy}>
+              {busy ? 'Menghubungkan…' : 'Hubungkan dan masuk'}
+            </Button>
+            <Button type="button" variant="link" disabled={busy} onClick={() => choose(null)}>Batal</Button>
+          </form>
         </> : <>
           <form className="grid gap-4 text-[.92rem] font-bold" key={role ?? 'login'} onSubmit={submit}>
             {role && <label>Nama lengkap<Input name="name" autoComplete="name" maxLength={32} required /></label>}
@@ -61,11 +90,12 @@ export default function Login({ adminOnly = false }: { adminOnly?: boolean }) {
               {busy ? 'Memproses…' : role ? 'Daftar' : 'Masuk'}
             </Button>
           </form>
-          <p>{role ? 'Sudah punya akun?' : 'Belum punya akun?'}{' '}
-              {!adminOnly && <Button variant="link" className="h-auto p-0 text-base font-extrabold text-[var(--blue)]" disabled={busy} onClick={() => choose(role ? null : 'Pelanggan biasa')}>
+          {!adminOnly && role !== 'Freelancer' && <CustomerGoogleLogin busy={busy} onLogin={loginGoogle} />}
+          {!adminOnly && <p>{role ? 'Sudah punya akun?' : 'Belum punya akun?'}{' '}
+              <Button variant="link" className="h-auto p-0 text-base font-extrabold text-[var(--blue)]" disabled={busy} onClick={() => choose(role ? null : 'Pelanggan biasa')}>
               {role ? 'Masuk' : 'Daftar'}
-              </Button>}
-          </p>
+              </Button>
+          </p>}
         </>}
         {action.error && <p role="alert" className="text-destructive">{action.error.message}</p>}
       </div>
