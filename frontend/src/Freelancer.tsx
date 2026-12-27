@@ -1,5 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAccountAction, useProfile } from './accounts'
+import {
+  formatChatTime,
+  useMyProjects,
+  useProjectMessages,
+  useSendProjectMessage,
+} from './lib/chatApi'
 import './Freelancer.css'
 
 type Section = 'proyek' | 'cari' | 'chat' | 'pendapatan'
@@ -128,10 +134,11 @@ export default function Freelancer() {
   const [section, setSection] = useState<Section>('proyek')
   const [editingProfile, setEditingProfile] = useState(false)
   const [flProfile, setFlProfile] = useState<FreelancerProfile>({
-    name: account?.name || 'Febryan (Freelancer)',
+    name: '',
     skills: 'React, TypeScript, UI Web',
     rate: 500000,
   })
+  const displayName = flProfile.name || account?.name || 'Freelancer Demo'
 
   const [projects, setProjects] = useState<Project[]>(initialProjects)
   const [openProjects, setOpenProjects] = useState<OpenProject[]>(openProjectsData)
@@ -139,7 +146,26 @@ export default function Freelancer() {
   const [activeId, setActiveId] = useState<number>(1)
   const [proofInput, setProofInput] = useState('')
   const [chatInput, setChatInput] = useState('')
+  const [chatError, setChatError] = useState('')
   const [analyzedMsg, setAnalyzedMsg] = useState<string | null>(null)
+  const [apiProjectId, setApiProjectId] = useState<number | null>(null)
+
+  const apiProjectsQuery = useMyProjects(Boolean(account))
+  const apiProjects = apiProjectsQuery.data ?? []
+  const resolvedApiProjectId = account ? (apiProjectId ?? apiProjects[0]?.id ?? null) : null
+  const usingLiveChat = resolvedApiProjectId !== null
+  const liveMessagesQuery = useProjectMessages(resolvedApiProjectId)
+  const sendLiveMessage = useSendProjectMessage()
+  const chatEndRef = useRef<HTMLDivElement>(null)
+  const displayedMessageCount = usingLiveChat
+    ? (liveMessagesQuery.data?.length ?? 0)
+    : (projects.find(p => p.id === activeId) || projects[0]).messages.length
+
+  useEffect(() => {
+    if (section === 'chat') {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    }
+  }, [section, displayedMessageCount, resolvedApiProjectId])
 
   const activeProject = projects.find(p => p.id === activeId) || projects[0]
 
@@ -158,10 +184,21 @@ export default function Freelancer() {
     setProofInput('')
   }
 
-  function sendMessage(e: FormEvent) {
+  async function sendMessage(e: FormEvent) {
     e.preventDefault()
-    if (!chatInput.trim()) return
-    const nextMsg: ChatMessage = { id: Date.now(), sender: 'freelancer', text: chatInput.trim(), time: 'Baru saja' }
+    const body = chatInput.trim()
+    if (!body) return
+    setChatError('')
+    if (usingLiveChat && resolvedApiProjectId !== null) {
+      try {
+        await sendLiveMessage.mutateAsync({ projectId: resolvedApiProjectId, body })
+        setChatInput('')
+      } catch (err) {
+        setChatError(err instanceof Error ? err.message : 'Gagal mengirim pesan.')
+      }
+      return
+    }
+    const nextMsg: ChatMessage = { id: Date.now(), sender: 'freelancer', text: body, time: 'Baru saja' }
     setProjects(prev => prev.map(p => p.id !== activeProject.id ? p : { ...p, messages: [...p.messages, nextMsg] }))
     setChatInput('')
   }
@@ -201,14 +238,14 @@ export default function Freelancer() {
       <div className="fl-profile-box">
         {editingProfile ? (
           <form onSubmit={saveProfile} className="fl-profile-form">
-            <label>Nama<input value={flProfile.name} onChange={e => setFlProfile({ ...flProfile, name: e.target.value })} required /></label>
+            <label>Nama<input value={displayName} onChange={e => setFlProfile({ ...flProfile, name: e.target.value })} required /></label>
             <label>Keahlian<input value={flProfile.skills} onChange={e => setFlProfile({ ...flProfile, skills: e.target.value })} required /></label>
             <label>Tarif Fitur (Rp)<input type="number" value={flProfile.rate} onChange={e => setFlProfile({ ...flProfile, rate: Number(e.target.value) || 0 })} required /></label>
             <button type="submit">Simpan</button>
           </form>
         ) : (
           <>
-            <strong>{flProfile.name}</strong>
+            <strong>{displayName}</strong>
             <small>{flProfile.skills}</small>
             <small>Tarif dasar: {formatRp(flProfile.rate)}</small>
             <button type="button" className="fl-edit-btn" onClick={() => setEditingProfile(true)}>Edit Profil</button>
@@ -292,41 +329,97 @@ export default function Freelancer() {
 
       {section === 'chat' && <section className="fl-card">
         <div className="fl-chat-head">
-          <h2>Chat: {activeProject.client}</h2>
-          <select value={activeProject.id} onChange={e => { setActiveId(Number(e.target.value)); setAnalyzedMsg(null) }}>
-            {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          <div className="fl-chat-title-group">
+            <h2>{usingLiveChat ? `Chat Proyek (#${resolvedApiProjectId})` : `Chat: ${activeProject.client}`}</h2>
+            <span className={usingLiveChat ? 'fl-live-pill is-live' : 'fl-live-pill'}>
+              {usingLiveChat ? 'Live' : 'Simulasi'}
+            </span>
+          </div>
+          {usingLiveChat ? (
+            <select aria-label="Pilih proyek chat server" value={resolvedApiProjectId ?? ''} onChange={e => { setApiProjectId(Number(e.target.value)); setAnalyzedMsg(null) }}>
+              {apiProjects.map(p => <option key={p.id} value={p.id}>#{p.id} · {p.name}</option>)}
+            </select>
+          ) : (
+            <select aria-label="Pilih proyek simulasi" value={activeProject.id} onChange={e => { setActiveId(Number(e.target.value)); setAnalyzedMsg(null) }}>
+              {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
         </div>
 
-        <div className="fl-chat-box">
-          {activeProject.messages.map(msg => (
-            <div key={msg.id} className={`fl-msg ${msg.sender}`}>
-              <p>{msg.text}</p>
-              <div className="fl-msg-foot">
-                <small>{msg.time}</small>
-                {msg.sender === 'klien' && (
-                  <button type="button" className="fl-analyze-btn" onClick={() => setAnalyzedMsg(msg.text)}>
-                    Analisis AI
-                  </button>
-                )}
+        {chatError && <p role="alert" className="fl-error-banner">{chatError}</p>}
+        {account && apiProjectsQuery.isError && (
+          <p role="alert" className="fl-error-banner">
+            {apiProjectsQuery.error instanceof Error ? apiProjectsQuery.error.message : 'Gagal memuat proyek dari server.'}
+          </p>
+        )}
+
+        <div className="fl-chat-box" aria-live="polite">
+          {usingLiveChat ? (
+            liveMessagesQuery.isError ? (
+              <p role="alert" className="fl-error-banner">
+                {liveMessagesQuery.error instanceof Error ? liveMessagesQuery.error.message : 'Gagal memuat pesan dari server.'}
+              </p>
+            ) : liveMessagesQuery.isPending ? (
+              <p className="fl-sub">Memuat pesan dari server...</p>
+            ) : (liveMessagesQuery.data ?? []).length === 0 ? (
+              <p className="fl-sub">Belum ada pesan pada proyek ini. Tulis pesan pertama di bawah.</p>
+            ) : (
+              (liveMessagesQuery.data ?? []).map(msg => {
+                const isSelf = msg.sender_id === account?.id
+                return (
+                  <div key={msg.id} className={`fl-msg ${isSelf ? 'freelancer' : 'klien'}`}>
+                    <p>{msg.body}</p>
+                    <div className="fl-msg-foot">
+                      <small>{isSelf ? `${msg.sender_name} (Anda)` : msg.sender_name} · {formatChatTime(msg.created_at)}</small>
+                      {!isSelf && (
+                        <button type="button" className="fl-analyze-btn" onClick={() => setAnalyzedMsg(msg.body)}>
+                          Analisis AI
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })
+            )
+          ) : (
+            activeProject.messages.map(msg => (
+              <div key={msg.id} className={`fl-msg ${msg.sender}`}>
+                <p>{msg.text}</p>
+                <div className="fl-msg-foot">
+                  <small>{msg.time}</small>
+                  {msg.sender === 'klien' && (
+                    <button type="button" className="fl-analyze-btn" onClick={() => setAnalyzedMsg(msg.text)}>
+                      Analisis AI
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            ))
+          )}
+          <div ref={chatEndRef} />
         </div>
 
         {analyzedMsg && <div className="fl-ai-box">
           <strong>Hasil Analisis AI Agent:</strong>
           <p className="fl-sub">Pesan: “{analyzedMsg}”</p>
           <ul>
-            <li>Ganti warna & huruf → <b>Revisi</b> (Masuk jatah revisi)</li>
-            <li>Dashboard admin & pembayaran online → <b>Pekerjaan Tambahan</b> (Estimasi tarif: {formatRp(flProfile.rate * 2)})</li>
+            <li>Ganti warna & huruf: <b>Revisi</b> (Masuk jatah revisi)</li>
+            <li>Dashboard admin & pembayaran online: <b>Pekerjaan Tambahan</b> (Estimasi tarif: {formatRp(flProfile.rate * 2)})</li>
           </ul>
-          <button type="button" onClick={() => setAnalyzedMsg(null)}>Tutup Analisis</button>
+          <button type="button" className="fl-ai-close" onClick={() => setAnalyzedMsg(null)}>Tutup Analisis</button>
         </div>}
 
         <form className="fl-inline-form" onSubmit={sendMessage}>
-          <input placeholder="Tulis balasan ke pelanggan..." value={chatInput} onChange={e => setChatInput(e.target.value)} required />
-          <button type="submit">Kirim</button>
+          <input
+            aria-label="Tulis balasan ke pelanggan"
+            placeholder="Tulis balasan ke pelanggan..."
+            value={chatInput}
+            onChange={e => setChatInput(e.target.value)}
+            required
+          />
+          <button type="submit" disabled={sendLiveMessage.isPending}>
+            {sendLiveMessage.isPending ? 'Mengirim...' : 'Kirim'}
+          </button>
         </form>
       </section>}
 
