@@ -87,6 +87,8 @@ func run() error {
 	project := secure.Group("/projects/:id", a.member)
 	project.POST("/members", customer, a.invite)
 	project.GET("/pdf", a.pdf)
+	project.GET("/messages", a.listMessages)
+	project.POST("/messages", a.postMessage)
 	project.POST("/analyses", a.enqueue)
 	project.GET("/analyses/:job/events", a.events)
 	srv := http.Server{Addr: "127.0.0.1:8080", Handler: http.NewCrossOriginProtection().Handler(r), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}

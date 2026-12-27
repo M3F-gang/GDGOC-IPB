@@ -1,4 +1,5 @@
 export type CustomerTab =
+  | 'daftar'
   | 'proyek'
   | 'chat'
   | 'pengamat'
@@ -102,6 +103,14 @@ export type CustomerProfile = {
   city: string
   preferredBudget: string
   notes: string
+  avatarUrl: string
+}
+
+export type CustomerWorkspaceState = {
+  activeProjectId: string
+  projects: CustomerProjectState[]
+  candidates: CandidateProfile[]
+  profile: CustomerProfile
 }
 
 export type CustomerProjectState = {

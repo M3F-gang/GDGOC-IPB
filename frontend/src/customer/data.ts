@@ -1,6 +1,7 @@
 import type {
   CandidateProfile,
   CustomerProjectState,
+  CustomerWorkspaceState,
   ObserverAnswer,
   OfferItem,
   ProgressUpdate,
@@ -326,5 +327,195 @@ export const INITIAL_CUSTOMER_STATE: CustomerProjectState = {
     city: 'Malang',
     preferredBudget: 'Rp1.500.000 - Rp3.000.000',
     notes: 'Mencari pengembangan website profil yang jelas sejak kesepakatan awal.',
+    avatarUrl: '',
   },
+}
+
+const SECOND_PROJECT_STATE: CustomerProjectState = {
+  id: 'TB-DEMO-002',
+  title: 'Landing Page Katalog Toko Roti',
+  freelancerLabel: 'Kandidat Fiktif C',
+  agreementVersion: 'v1.0',
+  baseValue: 1_500_000,
+  approvedAddonValue: 0,
+  revisionQuota: 2,
+  revisionsUsed: 0,
+  deadline: '22 Januari 2027',
+  agentConsentAccepted: true,
+  clauses: [
+    {
+      id: 'k2-1',
+      code: 'Klausul 1',
+      title: 'Ruang lingkup utama',
+      detail:
+        'Landing page 1 halaman panjang berisi profil toko, katalog 12 produk roti, jam buka, dan tombol pesan WhatsApp.',
+    },
+    {
+      id: 'k2-2',
+      code: 'Klausul 2',
+      title: 'Jatah revisi tampilan',
+      detail:
+        'Termasuk 2 putaran revisi minor untuk warna, foto katalog, dan urutan bagian halaman.',
+    },
+    {
+      id: 'k2-3',
+      code: 'Klausul 3',
+      title: 'Escrow simulasi',
+      detail:
+        'Nilai proyek Rp1.500.000 dibagi menjadi 2 milestone pencatatan simulasi.',
+    },
+  ],
+  milestones: [
+    {
+      id: 'm2-1',
+      title: 'Milestone 1: Tata letak & katalog produk',
+      deliverable: 'Struktur halaman utama dan grid 12 kartu produk responsif',
+      criteria: 'Foto produk proporsional dan nyaman dibuka pada layar ponsel',
+      amount: 750_000,
+      dueDate: '14 Januari 2027',
+      status: 'Didanai (simulasi)',
+      evidenceUrl: '',
+      evidenceNote: '',
+      clientFeedback: '',
+    },
+    {
+      id: 'm2-2',
+      title: 'Milestone 2: Tombol pesan & rilis akhir',
+      deliverable: 'Tautan pesan WhatsApp per produk dan informasi lokasi toko',
+      criteria: 'Semua tombol mengarah ke format pesan yang benar dan bebas tautan rusak',
+      amount: 750_000,
+      dueDate: '22 Januari 2027',
+      status: 'Menunggu pendanaan',
+      evidenceUrl: '',
+      evidenceNote: '',
+      clientFeedback: '',
+    },
+  ],
+  approvals: [
+    {
+      id: 'a2-1',
+      version: 'v1.0',
+      actor: 'Klien',
+      action: 'Menyetujui kesepakatan awal Rp1.500.000 dan mendanai (simulasi) Milestone 1.',
+      timestamp: '27 Des 2026, 09:05',
+    },
+    {
+      id: 'a2-2',
+      version: 'v1.0',
+      actor: 'Freelancer',
+      action: 'Menyetujui ruang lingkup landing page katalog 12 produk.',
+      timestamp: '27 Des 2026, 09:12',
+    },
+  ],
+  messages: [
+    {
+      id: 'msg2-1',
+      sender: 'Freelancer',
+      text: 'Halo! Foto 12 produk roti sudah saya terima. Saya mulai susun tampilan mobile dan katalog utamanya hari ini ya.',
+      timestamp: '10:05',
+      ambiguousPhrases: [],
+    },
+  ],
+  offerVersion: 1,
+  offerStatus: 'Disetujui semua',
+  offerItems: [],
+  progressUpdates: [
+    {
+      id: 'p2-1',
+      title: 'Pengumpulan aset foto produk selesai',
+      plainSummary: 'Semua 12 foto roti sudah dirapikan ukurannya dan siap masuk ke desain halaman katalog.',
+      milestoneRef: 'Milestone 1',
+      createdAt: '27 Des 2026, 10:15',
+    },
+  ],
+  observerHistory: [],
+  candidates: INITIAL_CUSTOMER_STATE.candidates,
+  profile: INITIAL_CUSTOMER_STATE.profile,
+}
+
+export const INITIAL_WORKSPACE_STATE: CustomerWorkspaceState = {
+  activeProjectId: INITIAL_CUSTOMER_STATE.id,
+  projects: [INITIAL_CUSTOMER_STATE, SECOND_PROJECT_STATE],
+  candidates: INITIAL_CUSTOMER_STATE.candidates,
+  profile: INITIAL_CUSTOMER_STATE.profile,
+}
+
+export function createProjectFromDraft(
+  existingCount: number,
+  payload: { title: string; budget: number; deadline: string; revisionQuota: number },
+  candidates: CandidateProfile[],
+  profile: CustomerWorkspaceState['profile'],
+): CustomerProjectState {
+  const num = String(existingCount + 1).padStart(3, '0')
+  const half = Math.round(payload.budget / 2)
+  const remainder = payload.budget - half
+  return {
+    id: `TB-DEMO-${num}`,
+    title: payload.title,
+    freelancerLabel: 'Belum dipilih',
+    agreementVersion: 'v1.0',
+    baseValue: payload.budget,
+    approvedAddonValue: 0,
+    revisionQuota: payload.revisionQuota,
+    revisionsUsed: 0,
+    deadline: payload.deadline,
+    agentConsentAccepted: true,
+    clauses: [
+      {
+        id: `k-${Date.now()}-1`,
+        code: 'Klausul 1',
+        title: 'Ruang lingkup awal',
+        detail: `Draf awal untuk "${payload.title}". Rincian akhir dilengkapi bersama freelancer sebelum dimulai.`,
+      },
+      {
+        id: `k-${Date.now()}-2`,
+        code: 'Klausul 2',
+        title: 'Jatah revisi tampilan',
+        detail: `Termasuk ${payload.revisionQuota} putaran revisi minor sesuai kesepakatan awal.`,
+      },
+    ],
+    milestones: [
+      {
+        id: `m-${Date.now()}-1`,
+        title: 'Milestone 1: Perancangan & pengerjaan awal',
+        deliverable: 'Tahap pertama sesuai ruang lingkup yang disepakati',
+        criteria: 'Draf awal dapat ditinjau oleh pelanggan',
+        amount: half,
+        dueDate: payload.deadline,
+        status: 'Menunggu pendanaan',
+        evidenceUrl: '',
+        evidenceNote: '',
+        clientFeedback: '',
+      },
+      {
+        id: `m-${Date.now()}-2`,
+        title: 'Milestone 2: Penyelesaian & serah terima',
+        deliverable: 'Hasil akhir lengkap sesuai kriteria penerimaan',
+        criteria: 'Seluruh revisi yang disepakati tuntas',
+        amount: remainder,
+        dueDate: payload.deadline,
+        status: 'Menunggu pendanaan',
+        evidenceUrl: '',
+        evidenceNote: '',
+        clientFeedback: '',
+      },
+    ],
+    approvals: [
+      {
+        id: `a-${Date.now()}`,
+        version: 'draf',
+        actor: 'Klien',
+        action: `Membuat draf proyek baru "${payload.title}" (${formatRupiah(payload.budget)}, ${payload.revisionQuota} putaran revisi).`,
+        timestamp: 'Hari ini',
+      },
+    ],
+    messages: [],
+    offerVersion: 1,
+    offerStatus: 'Disetujui semua',
+    offerItems: [],
+    progressUpdates: [],
+    observerHistory: [],
+    candidates,
+    profile,
+  }
 }
