@@ -1,4 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  FolderKanban,
+  Home,
+  MessageSquareText,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+  UserCircle2,
+  Wallet,
+} from 'lucide-react'
 import { useAccountAction, useProfile } from './accounts'
 import {
   formatChatTime,
@@ -6,6 +17,7 @@ import {
   useProjectMessages,
   useSendProjectMessage,
 } from './lib/chatApi'
+import './customer/customer.css'
 import './Freelancer.css'
 
 type Section = 'proyek' | 'cari' | 'chat' | 'pendapatan'
@@ -131,6 +143,7 @@ function formatRp(n: number) {
 export default function Freelancer() {
   const { data: account } = useProfile()
   const accountAction = useAccountAction()
+  const [sidebarOpen, setSidebarOpen] = useState(true)
   const [section, setSection] = useState<Section>('proyek')
   const [editingProfile, setEditingProfile] = useState(false)
   const [flProfile, setFlProfile] = useState<FreelancerProfile>({
@@ -228,44 +241,114 @@ export default function Freelancer() {
   const totalReleased = projects.flatMap(p => p.milestones).filter(m => m.status === 'Disetujui').reduce((s, m) => s + m.amount, 0)
   const totalEscrow = projects.flatMap(p => p.milestones).filter(m => m.status !== 'Disetujui').reduce((s, m) => s + m.amount, 0)
 
-  return <div className="fl-layout">
-    <aside className="fl-sidebar">
-      <div className="fl-side-top">
-        <a href="/" className="label">TrustBridge</a>
-        <span className="fl-role-tag">Freelancer</span>
+  return <div className={sidebarOpen ? 'tbc-app fl-ocean' : 'tbc-app fl-ocean tbc-sidebar-collapsed'}>
+    <aside className="tbc-rail" aria-label="Menu workspace freelancer">
+      <div className="tbc-brand-row">
+        <Link to="/" className="tbc-brand" title="TrustBridge Beranda">
+          {sidebarOpen ? (
+            <>trust<span>bridge</span></>
+          ) : (
+            <>t<span>b</span></>
+          )}
+        </Link>
+        <button
+          type="button"
+          className="tbc-sidebar-toggle"
+          aria-label={sidebarOpen ? 'Ciutkan sidebar' : 'Perluas sidebar'}
+          aria-expanded={sidebarOpen}
+          onClick={() => setSidebarOpen(prev => !prev)}
+        >
+          {sidebarOpen ? <PanelLeftClose size={17} strokeWidth={2} /> : <PanelLeftOpen size={17} strokeWidth={2} />}
+        </button>
       </div>
 
-      <div className="fl-profile-box">
-        {editingProfile ? (
-          <form onSubmit={saveProfile} className="fl-profile-form">
-            <label>Nama<input value={displayName} onChange={e => setFlProfile({ ...flProfile, name: e.target.value })} required /></label>
-            <label>Keahlian<input value={flProfile.skills} onChange={e => setFlProfile({ ...flProfile, skills: e.target.value })} required /></label>
-            <label>Tarif Fitur (Rp)<input type="number" value={flProfile.rate} onChange={e => setFlProfile({ ...flProfile, rate: Number(e.target.value) || 0 })} required /></label>
-            <button type="submit">Simpan</button>
-          </form>
-        ) : (
-          <>
-            <strong>{displayName}</strong>
-            <small>{flProfile.skills}</small>
-            <small>Tarif dasar: {formatRp(flProfile.rate)}</small>
-            <button type="button" className="fl-edit-btn" onClick={() => setEditingProfile(true)}>Edit Profil</button>
-          </>
-        )}
-      </div>
+      <nav className="tbc-nav" aria-label="Menu utama freelancer">
+        <button type="button" className={section === 'proyek' ? 'tbc-nav-item is-active' : 'tbc-nav-item'} onClick={() => setSection('proyek')}>
+          <span className="tbc-nav-main">
+            <FolderKanban size={18} strokeWidth={1.9} className="tbc-nav-icon" />
+            <span className="tbc-nav-text">Proyek Saya</span>
+          </span>
+          <span className="tbc-nav-count is-neutral">{projects.length}</span>
+        </button>
+        <button type="button" className={section === 'cari' ? 'tbc-nav-item is-active' : 'tbc-nav-item'} onClick={() => setSection('cari')}>
+          <span className="tbc-nav-main">
+            <Search size={18} strokeWidth={1.9} className="tbc-nav-icon" />
+            <span className="tbc-nav-text">Cari Proyek</span>
+          </span>
+        </button>
 
-      <nav className="fl-nav" aria-label="Navigasi Freelancer">
-        <button className={section === 'proyek' ? 'active' : ''} onClick={() => setSection('proyek')}>Proyek Saya</button>
-        <button className={section === 'cari' ? 'active' : ''} onClick={() => setSection('cari')}>Cari Proyek</button>
-        <button className={section === 'chat' ? 'active' : ''} onClick={() => setSection('chat')}>Chat Pelanggan</button>
-        <button className={section === 'pendapatan' ? 'active' : ''} onClick={() => setSection('pendapatan')}>Pendapatan Simulasi</button>
+        <div className="tbc-nav-divider" aria-hidden="true" />
+
+        <div className="tbc-project-switcher">
+          <label htmlFor="fl-active-project" className="tbc-switcher-label">Proyek aktif</label>
+          <select
+            id="fl-active-project"
+            className="tbc-switcher-select"
+            value={activeProject.id}
+            onChange={e => setActiveId(Number(e.target.value))}
+          >
+            {projects.map(p => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </div>
+
+        <button type="button" className={section === 'chat' ? 'tbc-nav-item is-active' : 'tbc-nav-item'} onClick={() => setSection('chat')}>
+          <span className="tbc-nav-main">
+            <MessageSquareText size={18} strokeWidth={1.9} className="tbc-nav-icon" />
+            <span className="tbc-nav-text">Chat Pelanggan</span>
+          </span>
+          <span className="tbc-nav-count">{displayedMessageCount}</span>
+        </button>
+        <button type="button" className={section === 'pendapatan' ? 'tbc-nav-item is-active' : 'tbc-nav-item'} onClick={() => setSection('pendapatan')}>
+          <span className="tbc-nav-main">
+            <Wallet size={18} strokeWidth={1.9} className="tbc-nav-icon" />
+            <span className="tbc-nav-text">Pendapatan Simulasi</span>
+          </span>
+        </button>
       </nav>
 
-      <div className="fl-side-foot">
-        {account ? <button onClick={() => accountAction.mutate({ type: 'logout' })}>Keluar</button> : <a href="/login">Masuk Akun</a>}
+      <div className="tbc-rail-foot">
+        <Link to="/" className="tbc-foot-link">
+          <Home size={16} strokeWidth={1.9} />
+          <span>Kembali ke beranda</span>
+        </Link>
+        {account ? (
+          <button type="button" className="tbc-foot-link" onClick={() => accountAction.mutate({ type: 'logout' })}>
+            <UserCircle2 size={16} strokeWidth={1.9} />
+            <span>Keluar ({account.name})</span>
+          </button>
+        ) : (
+          <Link to="/login" className="tbc-foot-link">
+            <UserCircle2 size={16} strokeWidth={1.9} />
+            <span>Halaman akun</span>
+          </Link>
+        )}
       </div>
     </aside>
 
-    <main className="fl-content">
+    <div className="tbc-main">
+      <header className="tbc-topbar">
+        <div className="tbc-topbar-left">
+          <span className={usingLiveChat ? 'fl-live-pill is-live' : 'fl-live-pill'}>
+            {usingLiveChat ? 'Live' : 'Simulasi lokal'}
+          </span>
+          <span className="tbc-topbar-note">
+            {usingLiveChat
+              ? `Terhubung sebagai ${displayName} · Tarif ${formatRp(flProfile.rate)}`
+              : 'Masuk untuk mengaktifkan chat live antar akun pelanggan & freelancer.'}
+          </span>
+        </div>
+        <div className="tbc-topbar-actions">
+          {!account && (
+            <Link to="/login" className="tbc-btn tbc-btn-secondary">
+              Masuk akun
+            </Link>
+          )}
+        </div>
+      </header>
+
+      <main className="tbc-content">
       {section === 'proyek' && <>
         <div className="fl-project-tabs">
           {projects.map(p => (
@@ -276,6 +359,17 @@ export default function Freelancer() {
         </div>
 
         <section className="fl-card">
+          <div className="fl-stepper" aria-label="Tahap proyek">
+            {['Kesepakatan', 'Didanai', 'Pengerjaan', 'Tinjauan Klien', 'Selesai'].map((step, idx) => {
+              const activeStep = doneCount === activeProject.milestones.length ? 4 : doneCount > 0 ? 3 : 2
+              return (
+                <div key={step} className={`fl-step ${idx < activeStep ? 'done' : idx === activeStep ? 'active' : ''}`}>
+                  <span className="fl-step-dot">{idx < activeStep ? '✓' : idx + 1}</span>
+                  <span className="fl-step-label">{step}</span>
+                </div>
+              )
+            })}
+          </div>
           <small>Klien: {activeProject.client} · {activeProject.escrowStatus}</small>
           <h1>{activeProject.name}</h1>
           <p className="fl-meta">Nilai: <strong>{formatRp(activeProject.budget)}</strong> · Sisa Revisi: <strong>{activeProject.revisionsLeft}/{activeProject.revisionsTotal}</strong></p>
@@ -327,7 +421,8 @@ export default function Freelancer() {
         </div>
       </>}
 
-      {section === 'chat' && <section className="fl-card">
+      {section === 'chat' && <div className="fl-chat-layout">
+        <section className="fl-card fl-chat-main">
         <div className="fl-chat-head">
           <div className="fl-chat-title-group">
             <h2>{usingLiveChat ? `Chat Proyek (#${resolvedApiProjectId})` : `Chat: ${activeProject.client}`}</h2>
@@ -421,7 +516,44 @@ export default function Freelancer() {
             {sendLiveMessage.isPending ? 'Mengirim...' : 'Kirim'}
           </button>
         </form>
-      </section>}
+      </section>
+
+      <aside className="fl-card fl-ai-panel" aria-label="Panel Analisis AI dan Penawaran">
+        <div className="fl-ai-panel-head">
+          <h3>Analisis AI &amp; Penawaran</h3>
+          <span className="fl-pill">Human-in-the-loop</span>
+        </div>
+        {analyzedMsg ? (
+          <div className="fl-ai-box">
+            <strong>Hasil Klasifikasi Permintaan</strong>
+            <p className="fl-sub">Pesan: “{analyzedMsg}”</p>
+            <ul>
+              <li>Ganti warna &amp; huruf: <b>Revisi</b> (Masuk jatah revisi)</li>
+              <li>Dashboard admin &amp; pembayaran online: <b>Pekerjaan Tambahan</b> (Estimasi: {formatRp(flProfile.rate * 2)})</li>
+            </ul>
+            <button type="button" className="fl-ai-close" onClick={() => setAnalyzedMsg(null)}>Tutup Analisis</button>
+          </div>
+        ) : (
+          <p className="fl-sub">Klik tombol <b>Analisis AI</b> pada pesan pelanggan untuk melihat klasifikasi revisi vs pekerjaan tambahan.</p>
+        )}
+        <div className="fl-offer-box">
+          <h4>Draf Penawaran Tambahan</h4>
+          <p className="fl-sub">Dihitung dari tarif dasar Anda: <strong>{formatRp(flProfile.rate)}</strong> / fitur</p>
+          <div className="fl-offer-row">
+            <span>Dashboard Admin</span>
+            <strong>{formatRp(flProfile.rate)}</strong>
+          </div>
+          <div className="fl-offer-row">
+            <span>Pembayaran Online</span>
+            <strong>{formatRp(Math.round(flProfile.rate * 1.5))}</strong>
+          </div>
+          <div className="fl-offer-total">
+            <span>Total Draf Tambahan</span>
+            <strong>{formatRp(flProfile.rate + Math.round(flProfile.rate * 1.5))}</strong>
+          </div>
+        </div>
+      </aside>
+      </div>}
 
       {section === 'pendapatan' && <section className="fl-card">
         <h2>Ringkasan Pendapatan Simulasi</h2>
@@ -431,5 +563,6 @@ export default function Freelancer() {
         </div>
       </section>}
     </main>
+    </div>
   </div>
 }
