@@ -11,10 +11,13 @@ import {
   Info,
   Lock,
   MessageSquare,
+  Pencil,
   Play,
+  Plus,
   RotateCcw,
   ShieldCheck,
   Sparkles,
+  Trash2,
 } from 'lucide-react'
 import { formatRupiah } from '../data'
 import type { CustomerProjectState, Milestone, MilestoneStatus } from '../types'
@@ -22,12 +25,39 @@ import type { CustomerProjectState, Milestone, MilestoneStatus } from '../types'
 type Props = {
   project: CustomerProjectState
   projects?: CustomerProjectState[]
+  rawScope?: string
+  rawDeadline?: string
   busyMilestoneId?: string | null
+  crudBusy?: boolean
   onSelectProject?: (projectId: string) => void
   onFundMilestone: (milestoneId: string) => Promise<void>
   onApproveMilestone: (milestoneId: string) => Promise<void>
   onRequestRevision: (milestoneId: string, note: string) => Promise<void>
   onRaiseDispute: (milestoneId: string, reason: string) => Promise<void>
+  onUpdateAgreement?: (body: {
+    scope: string
+    budget: number
+    deadline: string
+    revision_quota: number
+  }) => Promise<void>
+  onCreateMilestone?: (body: {
+    title: string
+    deliverable: string
+    criteria: string
+    amount: number
+    due_date: string
+  }) => Promise<void>
+  onUpdateMilestone?: (
+    milestoneId: string,
+    body: {
+      title: string
+      deliverable: string
+      criteria: string
+      amount?: number
+      due_date: string
+    },
+  ) => Promise<void>
+  onDeleteMilestone?: (milestoneId: string) => Promise<void>
 }
 
 function statusClass(status: MilestoneStatus): string {
@@ -58,12 +88,19 @@ function getDefaultMilestoneId(milestones: Milestone[]): string {
 export default function ProjectApprovalTab({
   project,
   projects,
+  rawScope,
+  rawDeadline,
   busyMilestoneId = null,
+  crudBusy = false,
   onSelectProject,
   onFundMilestone,
   onApproveMilestone,
   onRequestRevision,
   onRaiseDispute,
+  onUpdateAgreement,
+  onCreateMilestone,
+  onUpdateMilestone,
+  onDeleteMilestone,
 }: Props) {
   const [selectedId, setSelectedId] = useState<string>(() =>
     getDefaultMilestoneId(project.milestones),
@@ -76,6 +113,21 @@ export default function ProjectApprovalTab({
   const [reasonText, setReasonText] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const [feedback, setFeedback] = useState('')
+
+  const [agreementModalOpen, setAgreementModalOpen] = useState(false)
+  const [agScope, setAgScope] = useState('')
+  const [agBudget, setAgBudget] = useState('')
+  const [agDeadline, setAgDeadline] = useState('')
+  const [agQuota, setAgQuota] = useState('')
+  const [agError, setAgError] = useState('')
+
+  const [msModal, setMsModal] = useState<{ mode: 'create' | 'edit'; target?: Milestone } | null>(null)
+  const [msTitle, setMsTitle] = useState('')
+  const [msDeliverable, setMsDeliverable] = useState('')
+  const [msCriteria, setMsCriteria] = useState('')
+  const [msAmount, setMsAmount] = useState('')
+  const [msDueDate, setMsDueDate] = useState('')
+  const [msError, setMsError] = useState('')
 
   const selectedIndex = Math.max(
     0,
@@ -101,6 +153,114 @@ export default function ProjectApprovalTab({
   const isDone = milestone?.status === 'Disetujui'
   const isAllDone = totalCount > 0 && approvedCount === totalCount
   const isBusy = milestone ? busyMilestoneId === milestone.id : false
+
+  function openAgreementModal() {
+    setAgScope(rawScope || project.title)
+    setAgBudget(String(project.baseValue))
+    setAgDeadline(rawDeadline || project.deadline)
+    setAgQuota(String(project.revisionQuota))
+    setAgError('')
+    setAgreementModalOpen(true)
+  }
+
+  function openCreateMilestoneModal() {
+    setMsTitle('')
+    setMsDeliverable('')
+    setMsCriteria('')
+    setMsAmount('')
+    setMsDueDate(rawDeadline || project.deadline)
+    setMsError('')
+    setMsModal({ mode: 'create' })
+  }
+
+  function openEditMilestoneModal(target: Milestone) {
+    setMsTitle(target.title)
+    setMsDeliverable(target.deliverable)
+    setMsCriteria(target.criteria)
+    setMsAmount(String(target.amount))
+    setMsDueDate(target.dueDate)
+    setMsError('')
+    setMsModal({ mode: 'edit', target })
+  }
+
+  async function handleAgreementSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (!onUpdateAgreement) return
+    const cleanScope = agScope.trim()
+    const cleanDeadline = agDeadline.trim()
+    const budgetVal = Number(agBudget.replace(/\D/g, '') || 0)
+    const quotaVal = Number(agQuota.replace(/\D/g, '') || 0)
+    if (!cleanScope) {
+      setAgError('Ruang lingkup tidak boleh kosong.')
+      return
+    }
+    if (!cleanDeadline) {
+      setAgError('Tenggat tidak boleh kosong.')
+      return
+    }
+    setAgError('')
+    try {
+      await onUpdateAgreement({
+        scope: cleanScope,
+        budget: budgetVal,
+        deadline: cleanDeadline,
+        revision_quota: quotaVal,
+      })
+      setAgreementModalOpen(false)
+      setFeedback('Kesepakatan diperbarui dan versi kontrak dinaikkan.')
+    } catch (err) {
+      setAgError(err instanceof Error ? err.message : 'Gagal memperbarui kesepakatan.')
+    }
+  }
+
+  async function handleMilestoneSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (!msModal) return
+    const cleanTitle = msTitle.trim()
+    if (!cleanTitle) {
+      setMsError('Judul milestone tidak boleh kosong.')
+      return
+    }
+    const amountVal = Number(msAmount.replace(/\D/g, '') || 0)
+    setMsError('')
+    try {
+      if (msModal.mode === 'create' && onCreateMilestone) {
+        await onCreateMilestone({
+          title: cleanTitle,
+          deliverable: msDeliverable.trim(),
+          criteria: msCriteria.trim(),
+          amount: amountVal,
+          due_date: msDueDate.trim() || 'Menyesuaikan',
+        })
+        setFeedback(`Milestone "${cleanTitle}" berhasil ditambahkan.`)
+      } else if (msModal.mode === 'edit' && msModal.target && onUpdateMilestone) {
+        const canEditAmount = msModal.target.status === 'Menunggu pendanaan'
+        await onUpdateMilestone(msModal.target.id, {
+          title: cleanTitle,
+          deliverable: msDeliverable.trim(),
+          criteria: msCriteria.trim(),
+          ...(canEditAmount ? { amount: amountVal } : {}),
+          due_date: msDueDate.trim() || 'Menyesuaikan',
+        })
+        setFeedback(`Milestone "${cleanTitle}" berhasil diperbarui.`)
+      }
+      setMsModal(null)
+    } catch (err) {
+      setMsError(err instanceof Error ? err.message : 'Gagal menyimpan milestone.')
+    }
+  }
+
+  async function handleDelete(target: Milestone) {
+    if (!onDeleteMilestone) return
+    setErrorMsg('')
+    setFeedback('')
+    try {
+      await onDeleteMilestone(target.id)
+      setFeedback(`Milestone "${target.title}" dihapus.`)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal menghapus milestone.')
+    }
+  }
 
   async function handleFund(m: Milestone) {
     setErrorMsg('')
@@ -157,13 +317,209 @@ export default function ProjectApprovalTab({
     setErrorMsg('')
   }
 
+  const modals = (
+    <>
+      {agreementModalOpen && (
+        <div
+          className="tbc-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-agreement-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAgreementModalOpen(false)
+          }}
+        >
+          <form className="tbc-modal" onSubmit={(e) => void handleAgreementSubmit(e)}>
+            <div>
+              <h2 id="edit-agreement-title" className="m-0 text-base font-extrabold text-[#0f172a]">
+                Edit Kesepakatan ({project.agreementVersion})
+              </h2>
+              <p className="mt-1 m-0 text-[12.5px] text-[#475569]">
+                Perubahan akan menaikkan versi kesepakatan dan dicatat pada riwayat proyek.
+              </p>
+            </div>
+
+            <label className="tbc-label">
+              Ruang lingkup
+              <textarea
+                className="tbc-textarea"
+                value={agScope}
+                onChange={(e) => setAgScope(e.target.value)}
+                required
+              />
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="tbc-label">
+                Anggaran proyek (Rp)
+                <input
+                  className="tbc-input"
+                  inputMode="numeric"
+                  value={agBudget}
+                  onChange={(e) => setAgBudget(e.target.value)}
+                />
+              </label>
+              <label className="tbc-label">
+                Jatah revisi
+                <input
+                  className="tbc-input"
+                  type="number"
+                  min={project.revisionsUsed}
+                  max={20}
+                  value={agQuota}
+                  onChange={(e) => setAgQuota(e.target.value)}
+                />
+              </label>
+            </div>
+            <label className="tbc-label">
+              Tenggat proyek
+              <input
+                className="tbc-input"
+                value={agDeadline}
+                onChange={(e) => setAgDeadline(e.target.value)}
+                required
+              />
+            </label>
+
+            {agError && <p role="alert" className="tbc-notice-err m-0">{agError}</p>}
+
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                className="tbc-btn tbc-btn-secondary tbc-btn-sm"
+                onClick={() => setAgreementModalOpen(false)}
+              >
+                Batal
+              </button>
+              <button type="submit" disabled={crudBusy} className="tbc-btn tbc-btn-primary tbc-btn-sm">
+                {crudBusy ? 'Menyimpan...' : 'Simpan Perubahan'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {msModal && (
+        <div
+          className="tbc-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ms-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMsModal(null)
+          }}
+        >
+          <form className="tbc-modal" onSubmit={(e) => void handleMilestoneSubmit(e)}>
+            <div>
+              <h2 id="ms-modal-title" className="m-0 text-base font-extrabold text-[#0f172a]">
+                {msModal.mode === 'create' ? 'Tambah Milestone Baru' : 'Edit Milestone'}
+              </h2>
+            </div>
+
+            <label className="tbc-label">
+              Judul milestone
+              <input
+                className="tbc-input"
+                value={msTitle}
+                onChange={(e) => setMsTitle(e.target.value)}
+                placeholder="Contoh: Desain UI & Wireframe"
+                required
+              />
+            </label>
+            <label className="tbc-label">
+              Hasil kerja (deliverable)
+              <input
+                className="tbc-input"
+                value={msDeliverable}
+                onChange={(e) => setMsDeliverable(e.target.value)}
+                placeholder="Contoh: Link Figma halaman utama & mobile"
+              />
+            </label>
+            <label className="tbc-label">
+              Kriteria penerimaan (pisahkan dengan koma)
+              <textarea
+                className="tbc-textarea"
+                value={msCriteria}
+                onChange={(e) => setMsCriteria(e.target.value)}
+                placeholder="Contoh: Responsif desktop & mobile, navigasi jelas"
+              />
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="tbc-label">
+                Nominal milestone (Rp)
+                <input
+                  className="tbc-input"
+                  inputMode="numeric"
+                  disabled={msModal.mode === 'edit' && msModal.target?.status !== 'Menunggu pendanaan'}
+                  value={msAmount}
+                  onChange={(e) => setMsAmount(e.target.value)}
+                  placeholder="Contoh: 1000000"
+                />
+              </label>
+              <label className="tbc-label">
+                Tenggat milestone
+                <input
+                  className="tbc-input"
+                  value={msDueDate}
+                  onChange={(e) => setMsDueDate(e.target.value)}
+                  placeholder="Contoh: 10 Hari"
+                />
+              </label>
+            </div>
+
+            {msError && <p role="alert" className="tbc-notice-err m-0">{msError}</p>}
+
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                className="tbc-btn tbc-btn-secondary tbc-btn-sm"
+                onClick={() => setMsModal(null)}
+              >
+                Batal
+              </button>
+              <button type="submit" disabled={crudBusy} className="tbc-btn tbc-btn-primary tbc-btn-sm">
+                {crudBusy ? 'Menyimpan...' : msModal.mode === 'create' ? 'Tambahkan' : 'Simpan'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
+  )
+
   if (!milestone) {
     return (
-      <section className="tbc-surface tbc-surface-pad">
-        <p className="m-0 text-[13px] text-[#475569]">
-          Belum ada milestone pada proyek ini.
-        </p>
-      </section>
+      <div className="tbc-ms-wrap">
+        {feedback && <p role="status" className="tbc-notice-ok m-0">{feedback}</p>}
+        {errorMsg && <p role="alert" className="tbc-notice-err m-0">{errorMsg}</p>}
+        <section className="tbc-surface tbc-surface-pad grid gap-3 justify-items-start">
+          <p className="m-0 text-[13px] text-[#475569]">
+            Belum ada milestone pada proyek ini.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {onCreateMilestone && (
+              <button
+                type="button"
+                className="tbc-btn tbc-btn-primary tbc-btn-sm"
+                onClick={openCreateMilestoneModal}
+              >
+                <Plus size={15} aria-hidden="true" />
+                Tambah Milestone
+              </button>
+            )}
+            {onUpdateAgreement && (
+              <button
+                type="button"
+                className="tbc-btn tbc-btn-secondary tbc-btn-sm"
+                onClick={openAgreementModal}
+              >
+                <Pencil size={14} aria-hidden="true" />
+                Edit Kesepakatan
+              </button>
+            )}
+          </div>
+        </section>
+        {modals}
+      </div>
     )
   }
 
@@ -246,9 +602,20 @@ export default function ProjectApprovalTab({
         <aside className="tbc-surface tbc-ms-sidebar" aria-label="Daftar progres milestone">
           <div className="tbc-ms-sidebar-head">
             <h2>Progres Milestone</h2>
-            <span>
-              {approvedCount}/{totalCount} disetujui ({progressPct}%)
-            </span>
+            {onCreateMilestone ? (
+              <button
+                type="button"
+                className="tbc-btn tbc-btn-secondary tbc-btn-sm"
+                onClick={openCreateMilestoneModal}
+              >
+                <Plus size={14} aria-hidden="true" />
+                Tambah
+              </button>
+            ) : (
+              <span>
+                {approvedCount}/{totalCount} disetujui ({progressPct}%)
+              </span>
+            )}
           </div>
           <div className="tbc-mini-bar" aria-hidden="true">
             <div className="tbc-mini-bar-fill" style={{ width: `${progressPct}%` }} />
@@ -311,8 +678,29 @@ export default function ProjectApprovalTab({
               <p>{milestone.title}</p>
             </div>
             <div className="tbc-ms-pager">
+              {onUpdateMilestone && (
+                <button
+                  type="button"
+                  className="tbc-btn tbc-btn-secondary tbc-btn-sm"
+                  onClick={() => openEditMilestoneModal(milestone)}
+                >
+                  <Pencil size={13} aria-hidden="true" />
+                  Edit
+                </button>
+              )}
+              {onDeleteMilestone && milestone.status === 'Menunggu pendanaan' && (
+                <button
+                  type="button"
+                  className="tbc-btn tbc-btn-danger tbc-btn-sm"
+                  disabled={crudBusy}
+                  onClick={() => void handleDelete(milestone)}
+                >
+                  <Trash2 size={13} aria-hidden="true" />
+                  Hapus
+                </button>
+              )}
               <span>
-                Milestone {selectedIndex + 1} dari {totalCount}
+                {selectedIndex + 1}/{totalCount}
               </span>
               <button
                 type="button"
@@ -586,6 +974,18 @@ export default function ProjectApprovalTab({
         <div className="tbc-ref-body">
           {refTab === 'klausul' ? (
             <div>
+              {onUpdateAgreement && (
+                <div className="flex justify-end px-5 pt-3">
+                  <button
+                    type="button"
+                    className="tbc-btn tbc-btn-secondary tbc-btn-sm"
+                    onClick={openAgreementModal}
+                  >
+                    <Pencil size={13} aria-hidden="true" />
+                    Edit Kesepakatan ({project.agreementVersion})
+                  </button>
+                </div>
+              )}
               {project.clauses.map((clause) => (
                 <div className="tbc-row-divider gap-1" key={clause.id}>
                   <strong className="text-[13px] text-[#0369a1]">
@@ -613,6 +1013,8 @@ export default function ProjectApprovalTab({
           )}
         </div>
       </section>
+
+      {modals}
     </div>
   )
 }

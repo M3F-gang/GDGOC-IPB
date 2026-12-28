@@ -341,6 +341,93 @@ export function useDisputeMilestone() {
   })
 }
 
+export function useUpdateAgreement() {
+  const invalidate = useInvalidateProjects()
+  return useMutation({
+    mutationFn: ({
+      projectId,
+      ...body
+    }: {
+      projectId: number
+      category?: string
+      scope?: string
+      budget?: number
+      deadline?: string
+      revision_quota?: number
+    }) =>
+      sendJson<{ id: number; agreement_version: string }>(
+        'PATCH',
+        `/api/projects/${projectId}/agreement`,
+        body,
+        'Gagal memperbarui kesepakatan proyek.',
+      ),
+    onSuccess: invalidate,
+  })
+}
+
+export function useCreateMilestone() {
+  const invalidate = useInvalidateProjects()
+  return useMutation({
+    mutationFn: ({
+      projectId,
+      ...body
+    }: {
+      projectId: number
+      title: string
+      deliverable?: string
+      criteria?: string
+      amount: number
+      due_date?: string
+    }) =>
+      sendJson<WorkspaceMilestone>(
+        'POST',
+        `/api/projects/${projectId}/milestones`,
+        body,
+        'Gagal menambahkan milestone.',
+      ),
+    onSuccess: invalidate,
+  })
+}
+
+export function useUpdateMilestone() {
+  const invalidate = useInvalidateProjects()
+  return useMutation({
+    mutationFn: ({
+      projectId,
+      milestoneId,
+      ...body
+    }: {
+      projectId: number
+      milestoneId: number
+      title?: string
+      deliverable?: string
+      criteria?: string
+      amount?: number
+      due_date?: string
+    }) =>
+      sendJson<WorkspaceMilestone>(
+        'PATCH',
+        `/api/projects/${projectId}/milestones/${milestoneId}`,
+        body,
+        'Gagal memperbarui milestone.',
+      ),
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteMilestone() {
+  const invalidate = useInvalidateProjects()
+  return useMutation({
+    mutationFn: async ({ projectId, milestoneId }: { projectId: number; milestoneId: number }) => {
+      const res = await fetch(`/api/projects/${projectId}/milestones/${milestoneId}`, {
+        method: 'DELETE',
+      })
+      if (!res.ok) throw new Error(await parseError(res, 'Gagal menghapus milestone.'))
+    },
+    onSuccess: invalidate,
+  })
+}
+
 export function useCreateOfferItem() {
   const invalidate = useInvalidateProjects()
   return useMutation({
