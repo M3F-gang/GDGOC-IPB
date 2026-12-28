@@ -7,7 +7,101 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
+
+const aIAdditions = `-- name: AIAdditions :many
+SELECT deliverable FROM project_milestones WHERE project_id=? AND title LIKE 'Pekerjaan Tambahan (%)' ORDER BY id
+`
+
+func (q *Queries) AIAdditions(ctx context.Context, projectID int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, aIAdditions, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var deliverable string
+		if err := rows.Scan(&deliverable); err != nil {
+			return nil, err
+		}
+		items = append(items, deliverable)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const aIClauses = `-- name: AIClauses :many
+SELECT code,title,detail FROM project_clauses WHERE project_id=? ORDER BY id
+`
+
+type AIClausesRow struct {
+	Code   string `json:"code"`
+	Title  string `json:"title"`
+	Detail string `json:"detail"`
+}
+
+func (q *Queries) AIClauses(ctx context.Context, projectID int64) ([]AIClausesRow, error) {
+	rows, err := q.db.QueryContext(ctx, aIClauses, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AIClausesRow
+	for rows.Next() {
+		var i AIClausesRow
+		if err := rows.Scan(&i.Code, &i.Title, &i.Detail); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const aIRevisions = `-- name: AIRevisions :many
+SELECT version,action FROM project_events WHERE project_id=? AND actor='Klien'
+AND action LIKE 'Meminta revisi pada %' ORDER BY id DESC LIMIT 20
+`
+
+type AIRevisionsRow struct {
+	Version string `json:"version"`
+	Action  string `json:"action"`
+}
+
+func (q *Queries) AIRevisions(ctx context.Context, projectID int64) ([]AIRevisionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, aIRevisions, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AIRevisionsRow
+	for rows.Next() {
+		var i AIRevisionsRow
+		if err := rows.Scan(&i.Version, &i.Action); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const addMember = `-- name: AddMember :exec
 INSERT INTO members(project_id,user_id) VALUES (?,?)
@@ -58,37 +152,6 @@ DELETE FROM sessions WHERE digest=? OR expires_at<=UTC_TIMESTAMP()
 
 func (q *Queries) EndSession(ctx context.Context, digest []byte) error {
 	_, err := q.db.ExecContext(ctx, endSession, digest)
-	return err
-}
-
-const enqueue = `-- name: Enqueue :execlastid
-INSERT INTO analyses(project_id,brief) VALUES (?,?)
-`
-
-type EnqueueParams struct {
-	ProjectID int64  `json:"project_id"`
-	Brief     string `json:"brief"`
-}
-
-func (q *Queries) Enqueue(ctx context.Context, arg EnqueueParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, enqueue, arg.ProjectID, arg.Brief)
-	if err != nil {
-		return 0, err
-	}
-	return result.LastInsertId()
-}
-
-const finishAnalysis = `-- name: FinishAnalysis :exec
-UPDATE analyses SET progress=100,result=? WHERE id=?
-`
-
-type FinishAnalysisParams struct {
-	Result string `json:"result"`
-	ID     int64  `json:"id"`
-}
-
-func (q *Queries) FinishAnalysis(ctx context.Context, arg FinishAnalysisParams) error {
-	_, err := q.db.ExecContext(ctx, finishAnalysis, arg.Result, arg.ID)
 	return err
 }
 
@@ -152,18 +215,23 @@ func (q *Queries) LinkGoogle(ctx context.Context, arg LinkGoogleParams) error {
 }
 
 const myProjects = `-- name: MyProjects :many
-SELECT p.id, p.name FROM projects p JOIN members m ON p.id=m.project_id WHERE m.user_id=? ORDER BY p.id DESC
+SELECT p.id,p.name FROM projects p JOIN members m ON p.id=m.project_id WHERE m.user_id=? ORDER BY p.id DESC
 `
 
-func (q *Queries) MyProjects(ctx context.Context, userID int64) ([]Project, error) {
+type MyProjectsRow struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+func (q *Queries) MyProjects(ctx context.Context, userID int64) ([]MyProjectsRow, error) {
 	rows, err := q.db.QueryContext(ctx, myProjects, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Project
+	var items []MyProjectsRow
 	for rows.Next() {
-		var i Project
+		var i MyProjectsRow
 		if err := rows.Scan(&i.ID, &i.Name); err != nil {
 			return nil, err
 		}
@@ -194,18 +262,36 @@ func (q *Queries) NewSession(ctx context.Context, arg NewSessionParams) error {
 }
 
 const nextAnalysis = `-- name: NextAnalysis :one
-SELECT id,brief FROM analyses WHERE progress=0 ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED
+SELECT id,project_id,brief,requested_by,freelancer_id,agreement_version,rate_idr,attempts
+FROM analyses WHERE (state='queued' AND available_at<=UTC_TIMESTAMP())
+OR (state='running' AND lease_until<=UTC_TIMESTAMP())
+ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED
 `
 
 type NextAnalysisRow struct {
-	ID    int64  `json:"id"`
-	Brief string `json:"brief"`
+	ID               int64         `json:"id"`
+	ProjectID        int64         `json:"project_id"`
+	Brief            string        `json:"brief"`
+	RequestedBy      sql.NullInt64 `json:"requested_by"`
+	FreelancerID     sql.NullInt64 `json:"freelancer_id"`
+	AgreementVersion string        `json:"agreement_version"`
+	RateIdr          uint32        `json:"rate_idr"`
+	Attempts         int32         `json:"attempts"`
 }
 
 func (q *Queries) NextAnalysis(ctx context.Context) (NextAnalysisRow, error) {
 	row := q.db.QueryRowContext(ctx, nextAnalysis)
 	var i NextAnalysisRow
-	err := row.Scan(&i.ID, &i.Brief)
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Brief,
+		&i.RequestedBy,
+		&i.FreelancerID,
+		&i.AgreementVersion,
+		&i.RateIdr,
+		&i.Attempts,
+	)
 	return i, err
 }
 
@@ -232,29 +318,8 @@ func (q *Queries) Profile(ctx context.Context, digest []byte) (ProfileRow, error
 	return i, err
 }
 
-const progress = `-- name: Progress :one
-SELECT progress,result FROM analyses WHERE id=? AND project_id=?
-`
-
-type ProgressParams struct {
-	ID        int64 `json:"id"`
-	ProjectID int64 `json:"project_id"`
-}
-
-type ProgressRow struct {
-	Progress int32  `json:"progress"`
-	Result   string `json:"result"`
-}
-
-func (q *Queries) Progress(ctx context.Context, arg ProgressParams) (ProgressRow, error) {
-	row := q.db.QueryRowContext(ctx, progress, arg.ID, arg.ProjectID)
-	var i ProgressRow
-	err := row.Scan(&i.Progress, &i.Result)
-	return i, err
-}
-
 const projectFor = `-- name: ProjectFor :one
-SELECT p.id, p.name FROM projects p JOIN members m ON p.id=m.project_id WHERE m.project_id=? AND m.user_id=?
+SELECT p.id,p.name FROM projects p JOIN members m ON p.id=m.project_id WHERE m.project_id=? AND m.user_id=?
 `
 
 type ProjectForParams struct {
@@ -262,9 +327,14 @@ type ProjectForParams struct {
 	UserID    int64 `json:"user_id"`
 }
 
-func (q *Queries) ProjectFor(ctx context.Context, arg ProjectForParams) (Project, error) {
+type ProjectForRow struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+func (q *Queries) ProjectFor(ctx context.Context, arg ProjectForParams) (ProjectForRow, error) {
 	row := q.db.QueryRowContext(ctx, projectFor, arg.ProjectID, arg.UserID)
-	var i Project
+	var i ProjectForRow
 	err := row.Scan(&i.ID, &i.Name)
 	return i, err
 }

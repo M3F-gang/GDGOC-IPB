@@ -11,6 +11,172 @@
   ],
   "components": {
     "schemas": {
+      "AIItem": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "type": "string"
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "Revisi",
+              "Pekerjaan Tambahan",
+              "Perlu Klarifikasi"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "clause_ref": {
+            "type": "string",
+            "nullable": true
+          },
+          "price_idr": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "nullable": true
+          }
+        },
+        "required": [
+          "request",
+          "classification",
+          "reason",
+          "clause_ref",
+          "price_idr"
+        ]
+      },
+      "Recommendation": {
+        "type": "object",
+        "properties": {
+          "agreement_version": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AIItem"
+            }
+          },
+          "total_additional_idr": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "menunggu_tinjauan"
+            ]
+          }
+        },
+        "required": [
+          "agreement_version",
+          "items",
+          "total_additional_idr",
+          "status"
+        ]
+      },
+      "Analysis": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "message_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed"
+            ]
+          },
+          "progress": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "result": {
+            "$ref": "#/components/schemas/Recommendation"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "message_id",
+          "state",
+          "progress"
+        ]
+      },
+      "ActiveAgreement": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "revision_quota": {
+            "type": "integer"
+          },
+          "revisions_used": {
+            "type": "integer"
+          },
+          "clauses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "title",
+                "detail"
+              ]
+            },
+            "nullable": true
+          },
+          "consent": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "consent",
+          "ready",
+          "enabled"
+        ]
+      },
       "FreelancerProfile": {
         "type": "object",
         "required": ["skills", "rate", "description", "portfolio_url"],
@@ -604,9 +770,55 @@
         }
       }
     },
-    "/projects/{id}/analyses": {
-      "post": {
-        "summary": "Antrekan analisis simulasi",
+    "/projects/{id}/agreements/active": {
+      "get": {
+        "summary": "Baca klausul dan persetujuan AI untuk versi aktif",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Baca klausul dan persetujuan AI untuk versi aktif",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveAgreement"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan permintaan atau akses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/ai-consent": {
+      "put": {
+        "summary": "Simpan atau cabut persetujuan sendiri",
         "parameters": [
           {
             "name": "id",
@@ -624,34 +836,221 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "brief"
-                ],
                 "properties": {
-                  "brief": {
+                  "accepted": {
+                    "type": "boolean"
+                  },
+                  "version": {
                     "type": "string"
                   }
+                },
+                "required": [
+                  "accepted",
+                  "version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Simpan atau cabut persetujuan sendiri"
+          },
+          "default": {
+            "description": "Kesalahan permintaan atau akses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/analyses": {
+      "get": {
+        "summary": "Analisis terbaru per pesan untuk versi aktif",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Analisis terbaru per pesan untuk versi aktif",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Analysis"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan permintaan atau akses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Analisis pesan pelanggan atau brief setelah kedua pihak setuju",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "message_id": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 1
+                      }
+                    },
+                    "required": [
+                      "message_id"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "brief": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 8000
+                      }
+                    },
+                    "required": [
+                      "brief"
+                    ]
+                  }
+                ]
               }
             }
           }
         },
         "responses": {
           "202": {
-            "description": "Antrekan analisis simulasi",
+            "description": "Analisis pesan pelanggan atau brief setelah kedua pihak setuju",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "format": "int64",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan AI belum diaktifkan"
+          },
+          "default": {
+            "description": "Kesalahan permintaan atau akses",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "required": [
-                    "id"
+                    "error"
                   ],
                   "properties": {
-                    "id": {
-                      "type": "integer",
-                      "format": "int64"
+                    "error": {
+                      "type": "string"
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/analyses/{job}": {
+      "get": {
+        "summary": "Status dan hasil analisis",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "job",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status dan hasil analisis",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analysis"
                 }
               }
             }
@@ -679,7 +1078,7 @@
     },
     "/projects/{id}/analyses/{job}/events": {
       "get": {
-        "summary": "SSE progress, tutup koneksi saat progress mencapai 100",
+        "summary": "SSE progress, completed atau failed. Tutup EventSource pada kedua status akhir.",
         "parameters": [
           {
             "name": "id",
@@ -696,19 +1095,20 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "format": "int64"
+              "format": "int64",
+              "minimum": 1
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "SSE progress, tutup koneksi saat progress mencapai 100",
+            "description": "SSE progress, completed atau failed. Tutup EventSource pada kedua status akhir.",
             "content": {
               "text/event-stream": {
                 "schema": {
                   "type": "string"
                 },
-                "example": "event: progress\ndata: {\"progress\":100,\"result\":\"Simulasi lokal\"}\n\n"
+                "example": "event: progress\ndata: {\"id\":1,\"message_id\":12,\"state\":\"running\",\"progress\":65}\n\n"
               }
             }
           },

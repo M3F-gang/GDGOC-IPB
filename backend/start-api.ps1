@@ -2,7 +2,7 @@
 Set-Location $PSScriptRoot
 if (Test-Path .env) {
   foreach ($line in Get-Content .env -Encoding UTF8) {
-    if ($line -match '^\s*(MYSQL_DSN|COOKIE_SECURE|GOOGLE_CLIENT_ID)\s*=\s*(.+)$') {
+    if ($line -match '^\s*(MYSQL_DSN|COOKIE_SECURE|GOOGLE_CLIENT_ID|GEMINI_API_KEY|GEMINI_MODEL|AI_ENABLED|AI_MAX_TOOL_CALLS|AI_TIMEOUT_SECONDS)\s*=\s*(.+)$') {
       $key = $Matches[1]
       $value = $Matches[2].Trim().Trim('"').Trim("'")
       if (![Environment]::GetEnvironmentVariable($key)) {

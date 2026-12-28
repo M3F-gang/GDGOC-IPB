@@ -5,16 +5,16 @@ import (
 	"database/sql"
 	"embed"
 	"errors"
-	"github.com/gin-gonic/gin"
-
-	"github.com/pressly/goose/v3"
-
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/pressly/goose/v3"
+
 	"trustbridge/db"
 )
 
@@ -25,6 +25,7 @@ type api struct {
 	pool   *sql.DB
 	q      *db.Queries
 	google *googleAuth
+	ai     *analysisService
 }
 
 func main() {
@@ -57,6 +58,10 @@ func run() error {
 		return err
 	}
 	a := api{pool: pool, q: db.New(pool), google: newGoogleAuth(os.Getenv("GOOGLE_CLIENT_ID"))}
+	a.ai, err = configureAI(ctx)
+	if err != nil {
+		return err
+	}
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	finished := make(chan struct{})
 	go func() { defer close(finished); a.runWorker(workerCtx) }()
@@ -127,7 +132,11 @@ func (a api) handler() http.Handler {
 	project.GET("/pdf", a.pdf)
 	project.GET("/messages", a.listMessages)
 	project.POST("/messages", a.postMessage)
+	project.GET("/agreements/active", a.activeAgreement)
+	project.PUT("/ai-consent", a.consent)
 	project.POST("/analyses", a.enqueue)
+	project.GET("/analyses", a.analyses)
+	project.GET("/analyses/:job", a.analysis)
 	project.GET("/analyses/:job/events", a.events)
 	return http.NewCrossOriginProtection().Handler(r)
 }

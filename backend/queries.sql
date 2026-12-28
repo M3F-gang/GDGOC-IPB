@@ -17,9 +17,9 @@ INSERT INTO projects(name) VALUES (?);
 -- name: AddMember :exec
 INSERT INTO members(project_id,user_id) VALUES (?,?);
 -- name: ProjectFor :one
-SELECT p.* FROM projects p JOIN members m ON p.id=m.project_id WHERE m.project_id=? AND m.user_id=?;
+SELECT p.id,p.name FROM projects p JOIN members m ON p.id=m.project_id WHERE m.project_id=? AND m.user_id=?;
 -- name: MyProjects :many
-SELECT p.* FROM projects p JOIN members m ON p.id=m.project_id WHERE m.user_id=? ORDER BY p.id DESC;
+SELECT p.id,p.name FROM projects p JOIN members m ON p.id=m.project_id WHERE m.user_id=? ORDER BY p.id DESC;
 -- name: Freelancer :one
 SELECT u.id FROM users u JOIN freelancer_profiles f ON f.user_id=u.id WHERE u.email=? AND u.role='Freelancer';
 -- name: FreelancerProfileFor :one
@@ -29,11 +29,15 @@ INSERT INTO freelancer_profiles(user_id,display_name,skills,rate,description,por
 VALUES (?,?,?,?,?,?)
 ON DUPLICATE KEY UPDATE display_name=VALUES(display_name),skills=VALUES(skills),
 rate=VALUES(rate),description=VALUES(description),portfolio_url=VALUES(portfolio_url);
--- name: Enqueue :execlastid
-INSERT INTO analyses(project_id,brief) VALUES (?,?);
--- name: Progress :one
-SELECT progress,result FROM analyses WHERE id=? AND project_id=?;
 -- name: NextAnalysis :one
-SELECT id,brief FROM analyses WHERE progress=0 ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED;
--- name: FinishAnalysis :exec
-UPDATE analyses SET progress=100,result=? WHERE id=?;
+SELECT id,project_id,brief,requested_by,freelancer_id,agreement_version,rate_idr,attempts
+FROM analyses WHERE (state='queued' AND available_at<=UTC_TIMESTAMP())
+OR (state='running' AND lease_until<=UTC_TIMESTAMP())
+ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED;
+-- name: AIClauses :many
+SELECT code,title,detail FROM project_clauses WHERE project_id=? ORDER BY id;
+-- name: AIRevisions :many
+SELECT version,action FROM project_events WHERE project_id=? AND actor='Klien'
+AND action LIKE 'Meminta revisi pada %' ORDER BY id DESC LIMIT 20;
+-- name: AIAdditions :many
+SELECT deliverable FROM project_milestones WHERE project_id=? AND title LIKE 'Pekerjaan Tambahan (%)' ORDER BY id;

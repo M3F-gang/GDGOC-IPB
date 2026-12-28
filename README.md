@@ -103,6 +103,12 @@ curl http://127.0.0.1:8080/api/health
 curl -b cookies.txt "http://127.0.0.1:8080/api/projects/1/messages?after=0"
 ```
 
+## Analisis pesan dengan Gemini
+
+Tambahkan `GEMINI_API_KEY` di `backend/.env` dan mulai ulang API. Model bawaan menggunakan Gemini 3.5 Flash-Lite. Buat proyek dengan klausul dan satu freelancer. Setelah pelanggan dan freelancer menyetujui penggunaan AI di chat, keduanya dapat menganalisis pesan pelanggan dan melihat draf yang sama melalui SSE.
+
+Lihat [panduan AI dan pengujian](backend/README.md#analisis-ai-di-chat) untuk konfigurasi lengkap, pengujian dua sesi, dan batasan penggunaan data.
+
 ## Akun Demo (Demo Credentials)
 
 Seluruh akun demo menggunakan data sintetis/fiktif. **[ISI DENGAN AKUN DEMO AKTIF SETELAH DEPLOYMENT SELESAI]**
