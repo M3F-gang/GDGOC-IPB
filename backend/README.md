@@ -45,6 +45,18 @@ Folder .local khusus mesin pengembangan ini dan tidak masuk Git. Di mesin lain p
 
 Goose menjalankan migrasi saat API dimulai. SQL berada di migrations dan queries.sql. Untuk membuat ulang db dari direktori backend jalankan ../.local/sqlc.exe generate atau sqlc generate dengan sqlc 1.30.0.
 
+## Checkpoint repository dan Pengamat Klien
+
+Freelancer dapat menghubungkan satu repository publik GitHub, GitLab, atau Bitbucket Cloud di halaman proyek. Sistem memeriksa akses publik dan mencatat commit branch default sebagai checkpoint awal. Setiap bukti milestone berikutnya mencatat commit terbaru dan membandingkannya dengan checkpoint sebelumnya. Jika pemeriksaan gagal, bukti tetap tersimpan dan checkpoint dapat diperiksa ulang melalui tombol di dashboard freelancer.
+
+Pelanggan dan freelancer perlu menyetujui analisis repository melalui checkbox pada panel masing-masing. Setelah itu pelanggan dapat bertanya di Pengamat Klien. Gemini menggunakan tool calling untuk membaca checkpoint, perubahan file, target milestone, dan catatan progres. Backend membatasi pemanggilan tool dan akses hanya ke proyek terkait.
+
+Hasil menunjukkan commit, daftar file, dan batasan pemeriksaan. GitHub dan GitLab dapat menyediakan patch terbatas. Bitbucket saat ini memberikan nama dan status file, sehingga analisisnya memiliki konteks kode lebih sedikit. Data besar, file biner, dan patch yang tidak disediakan platform juga dapat terpotong. AI tidak menjalankan atau menguji program, dan persetujuan milestone tetap dilakukan pelanggan.
+
+Repository publik masih dapat memuat rahasia. Backend menyaring beberapa nama file dan pola rahasia sebelum mengirim patch ke Gemini, tetapi penyaringan ini tidak menjamin semua data sensitif terdeteksi. Gunakan repository yang memang aman untuk dibagikan.
+
+API repository tersedia di `/api/projects/{id}/repository`, `/repository/ai-consent`, `/repository/observe`, dan `/repository/checkpoints/{checkpoint}/retry`. Dokumentasi terperinci tersedia pada OpenAPI. Saat API dimulai, Goose menjalankan migrasi `009` dan `010`.
+
 ## Analisis AI di chat
 
 Buat kunci Gemini di [Google AI Studio](https://aistudio.google.com/apikey). Simpan di `backend/.env` dan mulai ulang backend dari terminal baru. Kredensial login Google terpisah. Skrip PowerShell mendahulukan variabel proses yang sudah terisi.

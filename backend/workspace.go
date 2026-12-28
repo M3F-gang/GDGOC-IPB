@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -12,6 +13,19 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+func nullableJSON(data []byte) any {
+	if len(data) == 0 {
+		return nil
+	}
+	return string(data)
+}
+func checkpointError(state string) string {
+	if state == "failed" {
+		return "Pemeriksaan repository gagal. Coba ulang."
+	}
+	return ""
+}
 
 type workspaceClause struct {
 	ID     int64  `json:"id"`
@@ -42,14 +56,14 @@ type workspaceEvent struct {
 }
 
 type workspaceProject struct {
-	ID               int64                `json:"id"`
-	Name             string               `json:"name"`
-	Category         string               `json:"category"`
-	Scope            string               `json:"scope"`
-	Budget           uint32               `json:"budget"`
-	Deadline         string               `json:"deadline"`
-	RevisionQuota    uint32               `json:"revision_quota"`
-	RevisionsUsed    uint32               `json:"revisions_used"`
+	ID                 int64                `json:"id"`
+	Name               string               `json:"name"`
+	Category           string               `json:"category"`
+	Scope              string               `json:"scope"`
+	Budget             uint32               `json:"budget"`
+	Deadline           string               `json:"deadline"`
+	RevisionQuota      uint32               `json:"revision_quota"`
+	RevisionsUsed      uint32               `json:"revisions_used"`
 	AgreementVersion   string               `json:"agreement_version"`
 	ApprovedAddonValue uint32               `json:"approved_addon_value"`
 	OfferVersion       uint32               `json:"offer_version"`
@@ -640,11 +654,61 @@ func (a api) submitMilestoneProof(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
+	var host, path string
+	repositoryErr := a.pool.QueryRowContext(ctx, `SELECT host,path FROM project_repositories WHERE project_id=?`, project(c).ID).Scan(&host, &path)
+	var checkpoint string
+	var previous string
+	var changes []byte
+	checkpointStatus := "not_connected"
+	if repositoryErr == nil {
+		repo, inspectErr := newRepositoryClient().inspect(ctx, repositoryAddress{Host: host, Path: path})
+		if inspectErr != nil {
+			checkpointStatus = "failed"
+		} else {
+			checkpoint = repo.Commit
+			err := a.pool.QueryRowContext(ctx, `SELECT commit_hash FROM repository_checkpoints WHERE project_id=? AND state IN ('baseline','recorded') AND commit_hash<>'' ORDER BY id DESC LIMIT 1`, project(c).ID).Scan(&previous)
+			if err != nil {
+				checkpointStatus = "failed"
+			} else {
+				comparison, compareErr := newRepositoryClient().compare(ctx, repositoryAddress{Host: host, Path: path}, previous, checkpoint)
+				if compareErr != nil {
+					checkpointStatus = "failed"
+				} else {
+					changes, compareErr = json.Marshal(comparison)
+					if compareErr != nil {
+						checkpointStatus = "failed"
+					} else {
+						checkpointStatus = "recorded"
+					}
+				}
+			}
+		}
+	} else if !errors.Is(repositoryErr, sql.ErrNoRows) {
+		if failed(c, repositoryErr) {
+			return
+		}
+	}
 	tx, err := a.pool.BeginTx(ctx, nil)
 	if failed(c, err) {
 		return
 	}
 	defer tx.Rollback()
+
+	if checkpointStatus == "recorded" {
+		var lockedID int64
+		if failed(c, tx.QueryRowContext(ctx, `SELECT id FROM projects WHERE id=? FOR UPDATE`, project(c).ID).Scan(&lockedID)) {
+			return
+		}
+		var latest string
+		err = tx.QueryRowContext(ctx, `SELECT commit_hash FROM repository_checkpoints WHERE project_id=? AND state IN ('baseline','recorded') ORDER BY id DESC LIMIT 1`, project(c).ID).Scan(&latest)
+		if failed(c, err) {
+			return
+		}
+		if latest != previous {
+			checkpointStatus = "failed"
+			changes = nil
+		}
+	}
 
 	msID, title, status, _, version, ok := a.loadMilestoneForUpdate(c, tx)
 	if !ok {
@@ -665,10 +729,15 @@ func (a api) submitMilestoneProof(c *gin.Context) {
 	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Freelancer', ?)`, project(c).ID, version, action); failed(c, err) {
 		return
 	}
+	if checkpointStatus == "recorded" || checkpointStatus == "failed" {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO repository_checkpoints(project_id,milestone_id,commit_hash,previous_hash,state,changes_json,error_message) VALUES(?,?,?,?,?,?,?)`, project(c).ID, msID, checkpoint, previous, checkpointStatus, nullableJSON(changes), checkpointError(checkpointStatus)); failed(c, err) {
+			return
+		}
+	}
 	if failed(c, tx.Commit()) {
 		return
 	}
-	c.JSON(200, gin.H{"id": msID, "status": "Menunggu tinjauan"})
+	c.JSON(200, gin.H{"id": msID, "status": "Menunggu tinjauan", "checkpoint_status": checkpointStatus})
 }
 
 func (a api) approveMilestone(c *gin.Context) {

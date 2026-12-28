@@ -37,7 +37,6 @@ import {
 } from '../lib/workspaceApi'
 import ProjectPdfModal from '../components/workspace/ProjectPdfModal'
 import {
-  answerFromProgressNotes,
   formatRupiah,
   INITIAL_WORKSPACE_STATE,
 } from './data'
@@ -346,20 +345,33 @@ export default function CustomerPage() {
     }
   }
 
-  function handleAskObserver(question: string) {
-    if (!activeProject) return
-    const remaining = Math.max(0, activeProject.revisionQuota - activeProject.revisionsUsed)
-    const reply = answerFromProgressNotes(
-      question,
-      activeProject.progressUpdates,
-      activeProject.baseValue,
-      activeProject.approvedAddonValue,
-      remaining,
-    )
+  async function handleAskObserver(question: string) {
+    if (!activeProject || !activeApiProjectId) {
+      throw new Error('Pilih proyek terlebih dahulu.')
+    }
+    const response = await fetch(`/api/projects/${activeApiProjectId}/repository/observe`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question }),
+    })
+    const data = await response.json().catch(() => null)
+    if (!response.ok) {
+      throw new Error(data?.error || 'Analisis progres gagal. Coba lagi.')
+    }
+    if (!data?.answer) {
+      throw new Error('Respons analisis tidak valid. Coba lagi.')
+    }
+    const files: { path: string }[] = Array.isArray(data.files) ? data.files : []
+    const reply = {
+      answer: data.limitation ? `${data.answer}\n\n${data.limitation}` : data.answer,
+      citations: [
+        data.previous && `Sebelumnya ${data.previous.slice(0, 12)}`,
+        data.commit && `Commit ${data.commit.slice(0, 12)}`,
+        ...files.map((file) => file.path),
+      ].filter((item): item is string => Boolean(item)),
+    }
     setObserverByProject((prev) => ({
       ...prev,
       [activeProject.id]: [
-        { ...reply, id: 'obs-' + Date.now(), timestamp: formatNowShort() },
+        { ...reply, question, id: 'obs-' + Date.now(), timestamp: formatNowShort() },
         ...(prev[activeProject.id] ?? []),
       ],
     }))

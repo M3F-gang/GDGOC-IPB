@@ -27,6 +27,7 @@ import {
   useWorkspaceProjects,
 } from './lib/workspaceApi'
 import ProjectPdfModal from './components/workspace/ProjectPdfModal'
+import RepositoryPanel from './components/workspace/RepositoryPanel'
 import './customer/customer.css'
 import './Freelancer.css'
 
@@ -115,7 +116,7 @@ export default function Freelancer() {
     setProofSuccess('')
     setBusyMilestoneId(milestoneId)
     try {
-      await submitProofMut.mutateAsync({
+      const result = await submitProofMut.mutateAsync({
         projectId: activeProject.id,
         milestoneId,
         evidenceUrl: url,
@@ -126,7 +127,9 @@ export default function Freelancer() {
         delete next[milestoneId]
         return next
       })
-      setProofSuccess('Bukti hasil kerja terkirim dan menunggu tinjauan pelanggan.')
+      setProofSuccess(result.checkpoint_status === 'failed'
+        ? 'Bukti terkirim. Checkpoint gagal diperiksa, pastikan repository tetap publik.'
+        : 'Bukti hasil kerja terkirim dan menunggu tinjauan pelanggan.')
     } catch (err) {
       setProofError(err instanceof Error ? err.message : 'Gagal mengirim bukti hasil.')
     } finally {
@@ -501,6 +504,8 @@ export default function Freelancer() {
                         })
                       )}
                     </div>
+
+                    <RepositoryPanel projectId={activeProject.id} editable />
                   </section>
                 </>
               )}
