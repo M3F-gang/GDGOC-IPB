@@ -17,11 +17,14 @@ import {
   useSendProjectMessage,
 } from './lib/chatApi'
 import {
+  useCreateOfferItem,
+  useDeleteOfferItem,
   useJoinOpenProject,
   useOpenProjects,
   useSubmitMilestoneProof,
   useWorkspaceProjects,
 } from './lib/workspaceApi'
+import ProjectPdfModal from './components/workspace/ProjectPdfModal'
 import './customer/customer.css'
 import './Freelancer.css'
 
@@ -52,11 +55,20 @@ export default function Freelancer() {
   const [chatInput, setChatInput] = useState('')
   const [chatError, setChatError] = useState('')
   const [analyzedMsg, setAnalyzedMsg] = useState<string | null>(null)
+  const [offerLabel, setOfferLabel] = useState('')
+  const [offerClause, setOfferClause] = useState('Klausul 2')
+  const [offerReason, setOfferReason] = useState('')
+  const [offerPrice, setOfferPrice] = useState('')
+  const [offerError, setOfferError] = useState('')
+  const [offerFeedback, setOfferFeedback] = useState('')
+  const [pdfOpen, setPdfOpen] = useState(false)
 
   const workspaceProjectsQuery = useWorkspaceProjects(Boolean(account))
   const openProjectsQuery = useOpenProjects(Boolean(account), categoryFilter)
   const joinProjectMut = useJoinOpenProject()
   const submitProofMut = useSubmitMilestoneProof()
+  const createOfferMut = useCreateOfferItem()
+  const deleteOfferMut = useDeleteOfferItem()
 
   const projects = useMemo(
     () => workspaceProjectsQuery.data ?? [],
@@ -147,6 +159,52 @@ export default function Freelancer() {
       setJoinError(err instanceof Error ? err.message : 'Gagal mengambil proyek.')
     } finally {
       setBusyJoinId(null)
+    }
+  }
+
+  async function handleAddOffer(
+    preset?: { label: string; clauseRef: string; reason: string; price: number },
+  ) {
+    if (!activeProject) return
+    const label = (preset?.label ?? offerLabel).trim()
+    const clause_ref = (preset?.clauseRef ?? offerClause).trim() || 'Klausul 2'
+    const reason = (preset?.reason ?? offerReason).trim()
+    const digits = offerPrice.replace(/\D/g, '')
+    const price = preset?.price ?? (digits ? Number(digits) : 0)
+    if (!label || price <= 0) {
+      setOfferError('Isi nama fitur tambahan dan harga lebih dari Rp0.')
+      return
+    }
+    setOfferError('')
+    setOfferFeedback('')
+    try {
+      await createOfferMut.mutateAsync({
+        projectId: activeProject.id,
+        label,
+        clause_ref,
+        reason,
+        price,
+      })
+      if (!preset) {
+        setOfferLabel('')
+        setOfferReason('')
+        setOfferPrice('')
+      }
+      setOfferFeedback(`Item "${label}" ditambahkan dan tersinkronisasi ke halaman pelanggan.`)
+    } catch (err) {
+      setOfferError(err instanceof Error ? err.message : 'Gagal menambahkan fitur.')
+    }
+  }
+
+  async function handleDeleteOffer(offerId: number) {
+    if (!activeProject) return
+    setOfferError('')
+    setOfferFeedback('')
+    try {
+      await deleteOfferMut.mutateAsync({ projectId: activeProject.id, offerId })
+      setOfferFeedback('Item penawaran dihapus.')
+    } catch (err) {
+      setOfferError(err instanceof Error ? err.message : 'Gagal menghapus item.')
     }
   }
 
@@ -359,8 +417,11 @@ export default function Freelancer() {
                     </small>
                     <h1>{activeProject.name}</h1>
                     <p className="fl-meta">
-                      Nilai: <strong>{formatRp(activeProject.budget)}</strong> · Sisa Revisi:{' '}
-                      <strong>{remainingRevisions}/{activeProject.revision_quota}</strong>
+                      Nilai: <strong>{formatRp(activeProject.budget + activeProject.approved_addon_value)}</strong>
+                      {activeProject.approved_addon_value > 0 && (
+                        <span> (Awal {formatRp(activeProject.budget)} + Tambahan {formatRp(activeProject.approved_addon_value)})</span>
+                      )}
+                      {' '}· Sisa Revisi: <strong>{remainingRevisions}/{activeProject.revision_quota}</strong>
                     </p>
 
                     <div className="fl-progress-wrap">
@@ -609,20 +670,160 @@ export default function Freelancer() {
                   <p className="fl-sub">Klik tombol <b>Analisis AI</b> pada pesan pelanggan untuk melihat klasifikasi revisi vs pekerjaan tambahan.</p>
                 )}
                 <div className="fl-offer-box">
-                  <h4>Draf Penawaran Tambahan</h4>
-                  <p className="fl-sub">Dihitung dari tarif dasar Anda: <strong>{formatRp(flProfile.rate)}</strong> / fitur</p>
-                  <div className="fl-offer-row">
-                    <span>Dashboard Admin</span>
-                    <strong>{formatRp(flProfile.rate)}</strong>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4>Penawaran Tambahan {activeProject ? `(v${activeProject.offer_version})` : ''}</h4>
+                    {activeProject && (
+                      <span className="fl-pill">{activeProject.offer_status}</span>
+                    )}
                   </div>
-                  <div className="fl-offer-row">
-                    <span>Pembayaran Online</span>
-                    <strong>{formatRp(Math.round(flProfile.rate * 1.5))}</strong>
-                  </div>
-                  <div className="fl-offer-total">
-                    <span>Total Draf Tambahan</span>
-                    <strong>{formatRp(flProfile.rate + Math.round(flProfile.rate * 1.5))}</strong>
-                  </div>
+                  <p className="fl-sub">
+                    Tarif dasar Anda: <strong>{formatRp(flProfile.rate)}</strong> / fitur. Tersinkronisasi langsung dengan Chat &amp; Penawaran pelanggan.
+                  </p>
+
+                  {offerFeedback && <p role="status" className="tbc-notice-ok">{offerFeedback}</p>}
+                  {offerError && <p role="alert" className="fl-error-banner">{offerError}</p>}
+
+                  {!activeProject ? (
+                    <p className="fl-sub">Pilih atau ambil proyek terlebih dahulu untuk menyusun penawaran tambahan.</p>
+                  ) : (
+                    <>
+                      {activeProject.offer_items.length === 0 ? (
+                        <p className="fl-sub">Belum ada item penawaran tambahan pada proyek ini.</p>
+                      ) : (
+                        activeProject.offer_items.map((item) => {
+                          const canDelete =
+                            activeProject.offer_status === 'Menunggu persetujuan Anda' ||
+                            activeProject.offer_status === 'Belum ada penawaran'
+                          return (
+                            <div key={item.id} className="fl-offer-row">
+                              <div>
+                                <span>{item.label}</span>
+                                <small className="block text-[11.5px] text-[#475569]">
+                                  {item.clause_ref} · {item.selected ? 'Dipilih klien' : 'Tidak dipilih'}
+                                </small>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <strong>{formatRp(item.price)}</strong>
+                                {canDelete && (
+                                  <button
+                                    type="button"
+                                    className="fl-ai-close"
+                                    disabled={deleteOfferMut.isPending}
+                                    onClick={() => void handleDeleteOffer(item.id)}
+                                  >
+                                    Hapus
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          )
+                        })
+                      )}
+
+                      <div className="fl-offer-total">
+                        <span>Total terpilih ({activeProject.offer_items.filter((i) => i.selected).length} fitur)</span>
+                        <strong>
+                          {formatRp(
+                            activeProject.offer_items
+                              .filter((i) => i.selected)
+                              .reduce((sum, i) => sum + i.price, 0),
+                          )}
+                        </strong>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 pt-2">
+                        <button
+                          type="button"
+                          className="tbc-btn tbc-btn-secondary"
+                          disabled={createOfferMut.isPending}
+                          onClick={() =>
+                            void handleAddOffer({
+                              label: 'Dashboard Admin',
+                              clauseRef: 'Klausul 2',
+                              reason: 'Modul admin di luar ruang lingkup awal.',
+                              price: flProfile.rate,
+                            })
+                          }
+                        >
+                          + Dashboard Admin ({formatRp(flProfile.rate)})
+                        </button>
+                        <button
+                          type="button"
+                          className="tbc-btn tbc-btn-secondary"
+                          disabled={createOfferMut.isPending}
+                          onClick={() =>
+                            void handleAddOffer({
+                              label: 'Pembayaran Online',
+                              clauseRef: 'Klausul 2',
+                              reason: 'Integrasi gateway pembayaran di luar paket awal.',
+                              price: Math.round(flProfile.rate * 1.5),
+                            })
+                          }
+                        >
+                          + Pembayaran ({formatRp(Math.round(flProfile.rate * 1.5))})
+                        </button>
+                      </div>
+
+                      <form
+                        className="grid gap-2 pt-3"
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          void handleAddOffer()
+                        }}
+                      >
+                        <input
+                          className="tbc-input"
+                          aria-label="Nama fitur tambahan"
+                          placeholder="Nama fitur tambahan..."
+                          value={offerLabel}
+                          onChange={(e) => setOfferLabel(e.target.value)}
+                          maxLength={160}
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            className="tbc-input"
+                            aria-label="Rujukan klausul"
+                            placeholder="Klausul 2"
+                            value={offerClause}
+                            onChange={(e) => setOfferClause(e.target.value)}
+                            maxLength={40}
+                          />
+                          <input
+                            className="tbc-input"
+                            aria-label="Harga tambahan dalam rupiah"
+                            inputMode="numeric"
+                            placeholder={`Harga (mis. ${flProfile.rate})`}
+                            value={offerPrice}
+                            onChange={(e) => setOfferPrice(e.target.value)}
+                          />
+                        </div>
+                        <input
+                          className="tbc-input"
+                          aria-label="Alasan singkat"
+                          placeholder="Alasan / rujukan singkat (opsional)"
+                          value={offerReason}
+                          onChange={(e) => setOfferReason(e.target.value)}
+                          maxLength={500}
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="submit"
+                            className="tbc-btn tbc-btn-cobalt"
+                            disabled={createOfferMut.isPending}
+                          >
+                            {createOfferMut.isPending ? 'Menyimpan...' : 'Tambah ke penawaran'}
+                          </button>
+                          <button
+                            type="button"
+                            className="tbc-btn tbc-btn-secondary"
+                            onClick={() => setPdfOpen(true)}
+                          >
+                            Pratinjau PDF
+                          </button>
+                        </div>
+                      </form>
+                    </>
+                  )}
                 </div>
               </aside>
             </div>
@@ -640,6 +841,10 @@ export default function Freelancer() {
           )}
         </main>
       </div>
+
+      {pdfOpen && activeProject && (
+        <ProjectPdfModal project={activeProject} onClose={() => setPdfOpen(false)} />
+      )}
     </div>
   )
 }

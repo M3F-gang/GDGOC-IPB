@@ -5,6 +5,7 @@ import type {
   CustomerProfile,
   CustomerProjectState,
   MilestoneStatus,
+  OfferStatus,
 } from '../customer/types'
 
 export type WorkspaceClause = {
@@ -35,6 +36,15 @@ export type WorkspaceEvent = {
   created_at: string
 }
 
+export type WorkspaceOfferItem = {
+  id: number
+  label: string
+  clause_ref: string
+  reason: string
+  price: number
+  selected: boolean
+}
+
 export type WorkspaceProject = {
   id: number
   name: string
@@ -45,6 +55,9 @@ export type WorkspaceProject = {
   revision_quota: number
   revisions_used: number
   agreement_version: string
+  approved_addon_value: number
+  offer_version: number
+  offer_status: string
   client_name: string
   freelancer_label: string
   has_freelancer: boolean
@@ -52,6 +65,7 @@ export type WorkspaceProject = {
   clauses: WorkspaceClause[]
   milestones: WorkspaceMilestone[]
   events: WorkspaceEvent[]
+  offer_items: WorkspaceOfferItem[]
 }
 
 export type OpenProjectItem = {
@@ -85,14 +99,27 @@ export type CreateProjectPayload = {
   revision_quota: number
 }
 
+export type CreateOfferPayload = {
+  projectId: number
+  label: string
+  clause_ref: string
+  reason: string
+  price: number
+}
+
 async function parseError(response: Response, fallback: string): Promise<string> {
   const info = await response.json().catch(() => null)
   return info?.error || fallback
 }
 
-async function postJson<T>(url: string, body?: unknown, fallback = 'Permintaan gagal.'): Promise<T> {
+async function sendJson<T>(
+  method: 'POST' | 'PATCH',
+  url: string,
+  body?: unknown,
+  fallback = 'Permintaan gagal.',
+): Promise<T> {
   const res = await fetch(url, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body ?? {}),
   })
@@ -110,7 +137,8 @@ export function useWorkspaceProjects(enabled: boolean) {
       return res.json()
     },
     retry: false,
-    staleTime: 10_000,
+    staleTime: 4_000,
+    refetchInterval: 5_000,
   })
 }
 
@@ -171,7 +199,7 @@ export function useCreateWorkspaceProject() {
   const invalidate = useInvalidateProjects()
   return useMutation({
     mutationFn: (payload: CreateProjectPayload) =>
-      postJson<{ id: number }>('/api/projects', payload, 'Gagal membuat proyek.'),
+      sendJson<{ id: number }>('POST', '/api/projects', payload, 'Gagal membuat proyek.'),
     onSuccess: invalidate,
   })
 }
@@ -180,7 +208,8 @@ export function useInviteFreelancerById() {
   const invalidate = useInvalidateProjects()
   return useMutation({
     mutationFn: ({ projectId, freelancerId }: { projectId: number; freelancerId: number }) =>
-      postJson<{ id: number }>(
+      sendJson<{ id: number }>(
+        'POST',
         `/api/projects/${projectId}/members`,
         { freelancer_id: freelancerId },
         'Gagal mengundang freelancer.',
@@ -206,7 +235,8 @@ export function useJoinOpenProject() {
   const invalidate = useInvalidateProjects()
   return useMutation({
     mutationFn: (projectId: number) =>
-      postJson<{ id: number }>(
+      sendJson<{ id: number }>(
+        'POST',
         `/api/open-projects/${projectId}/join`,
         {},
         'Gagal mengambil proyek.',
@@ -219,7 +249,8 @@ export function useFundMilestone() {
   const invalidate = useInvalidateProjects()
   return useMutation({
     mutationFn: ({ projectId, milestoneId }: { projectId: number; milestoneId: number }) =>
-      postJson<{ id: number; status: string }>(
+      sendJson<{ id: number; status: string }>(
+        'POST',
         `/api/projects/${projectId}/milestones/${milestoneId}/fund`,
         {},
         'Gagal mencatat pendanaan simulasi.',
@@ -242,7 +273,8 @@ export function useSubmitMilestoneProof() {
       evidenceUrl: string
       evidenceNote?: string
     }) =>
-      postJson<{ id: number; status: string }>(
+      sendJson<{ id: number; status: string }>(
+        'POST',
         `/api/projects/${projectId}/milestones/${milestoneId}/proof`,
         { evidence_url: evidenceUrl, evidence_note: evidenceNote ?? '' },
         'Gagal mengirim bukti hasil.',
@@ -255,7 +287,8 @@ export function useApproveMilestone() {
   const invalidate = useInvalidateProjects()
   return useMutation({
     mutationFn: ({ projectId, milestoneId }: { projectId: number; milestoneId: number }) =>
-      postJson<{ id: number; status: string }>(
+      sendJson<{ id: number; status: string }>(
+        'POST',
         `/api/projects/${projectId}/milestones/${milestoneId}/approve`,
         {},
         'Gagal menyetujui milestone.',
@@ -276,7 +309,8 @@ export function useRequestMilestoneRevision() {
       milestoneId: number
       note: string
     }) =>
-      postJson<{ id: number; status: string }>(
+      sendJson<{ id: number; status: string }>(
+        'POST',
         `/api/projects/${projectId}/milestones/${milestoneId}/revision`,
         { note },
         'Gagal mengirim permintaan revisi.',
@@ -297,10 +331,88 @@ export function useDisputeMilestone() {
       milestoneId: number
       reason: string
     }) =>
-      postJson<{ id: number; status: string }>(
+      sendJson<{ id: number; status: string }>(
+        'POST',
         `/api/projects/${projectId}/milestones/${milestoneId}/dispute`,
         { reason },
         'Gagal mencatat perbedaan pendapat.',
+      ),
+    onSuccess: invalidate,
+  })
+}
+
+export function useCreateOfferItem() {
+  const invalidate = useInvalidateProjects()
+  return useMutation({
+    mutationFn: ({ projectId, label, clause_ref, reason, price }: CreateOfferPayload) =>
+      sendJson<WorkspaceOfferItem>(
+        'POST',
+        `/api/projects/${projectId}/offers`,
+        { label, clause_ref, reason, price },
+        'Gagal menambahkan item penawaran.',
+      ),
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteOfferItem() {
+  const invalidate = useInvalidateProjects()
+  return useMutation({
+    mutationFn: async ({ projectId, offerId }: { projectId: number; offerId: number }) => {
+      const res = await fetch(`/api/projects/${projectId}/offers/${offerId}`, {
+        method: 'DELETE',
+      })
+      if (!res.ok) throw new Error(await parseError(res, 'Gagal menghapus item penawaran.'))
+    },
+    onSuccess: invalidate,
+  })
+}
+
+export function useToggleOfferSelection() {
+  const invalidate = useInvalidateProjects()
+  return useMutation({
+    mutationFn: ({
+      projectId,
+      offerId,
+      selected,
+    }: {
+      projectId: number
+      offerId: number
+      selected: boolean
+    }) =>
+      sendJson<{ id: number; selected: boolean }>(
+        'PATCH',
+        `/api/projects/${projectId}/offers/${offerId}/select`,
+        { selected },
+        'Gagal memperbarui pilihan fitur.',
+      ),
+    onSuccess: invalidate,
+  })
+}
+
+export function useApproveOffer() {
+  const invalidate = useInvalidateProjects()
+  return useMutation({
+    mutationFn: (projectId: number) =>
+      sendJson<{
+        offer_version: number
+        offer_status: string
+        approved_addon_value: number
+        agreement_version: string
+      }>('POST', `/api/projects/${projectId}/offers/approve`, {}, 'Gagal menyetujui penawaran.'),
+    onSuccess: invalidate,
+  })
+}
+
+export function useRejectOffer() {
+  const invalidate = useInvalidateProjects()
+  return useMutation({
+    mutationFn: (projectId: number) =>
+      sendJson<{ offer_status: string }>(
+        'POST',
+        `/api/projects/${projectId}/offers/reject`,
+        {},
+        'Gagal menolak penawaran.',
       ),
     onSuccess: invalidate,
   })
@@ -324,10 +436,23 @@ const VALID_MILESTONE_STATUSES: MilestoneStatus[] = [
   'Disetujui',
 ]
 
+const VALID_OFFER_STATUSES: OfferStatus[] = [
+  'Menunggu persetujuan Anda',
+  'Disetujui sebagian',
+  'Disetujui semua',
+  'Ditolak',
+]
+
 function normalizeMilestoneStatus(raw: string): MilestoneStatus {
   return VALID_MILESTONE_STATUSES.includes(raw as MilestoneStatus)
     ? (raw as MilestoneStatus)
     : 'Menunggu pendanaan'
+}
+
+function normalizeOfferStatus(raw: string): OfferStatus {
+  return VALID_OFFER_STATUSES.includes(raw as OfferStatus)
+    ? (raw as OfferStatus)
+    : 'Menunggu persetujuan Anda'
 }
 
 function normalizeActor(raw: string): ApprovalEvent['actor'] {
@@ -346,7 +471,7 @@ export function toCustomerProjectState(
     freelancerLabel: p.freelancer_label || 'Belum ditugaskan',
     agreementVersion: p.agreement_version || 'v1.0',
     baseValue: p.budget,
-    approvedAddonValue: 0,
+    approvedAddonValue: p.approved_addon_value ?? 0,
     revisionQuota: p.revision_quota,
     revisionsUsed: p.revisions_used,
     deadline: p.deadline || 'Menyesuaikan',
@@ -377,9 +502,16 @@ export function toCustomerProjectState(
       timestamp: formatEventTime(ev.created_at),
     })),
     messages: [],
-    offerVersion: 1,
-    offerStatus: 'Menunggu persetujuan Anda',
-    offerItems: [],
+    offerVersion: p.offer_version || 1,
+    offerStatus: normalizeOfferStatus(p.offer_status),
+    offerItems: (p.offer_items ?? []).map((item) => ({
+      id: String(item.id),
+      label: item.label,
+      clauseRef: item.clause_ref,
+      reason: item.reason,
+      price: item.price,
+      selected: item.selected,
+    })),
     progressUpdates: p.events.slice(0, 6).map((ev) => ({
       id: String(ev.id),
       title: ev.actor,

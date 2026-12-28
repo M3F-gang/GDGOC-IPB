@@ -22,19 +22,22 @@ import {
   toCandidateProfile,
   toCustomerProjectState,
   useApproveMilestone,
+  useApproveOffer,
   useCreateWorkspaceProject,
   useDisputeMilestone,
   useFreelancers,
   useFundMilestone,
   useInviteFreelancerById,
+  useRejectOffer,
   useRemoveFreelancerMember,
   useRequestMilestoneRevision,
+  useToggleOfferSelection,
   useWorkspaceProjects,
   type FreelancerDirectoryItem,
 } from '../lib/workspaceApi'
+import ProjectPdfModal from '../components/workspace/ProjectPdfModal'
 import {
   answerFromProgressNotes,
-  calculateSelectedOfferTotal,
   formatRupiah,
   INITIAL_WORKSPACE_STATE,
 } from './data'
@@ -187,6 +190,10 @@ export default function CustomerPage() {
   const approveMut = useApproveMilestone()
   const revisionMut = useRequestMilestoneRevision()
   const disputeMut = useDisputeMilestone()
+  const toggleOfferMut = useToggleOfferSelection()
+  const approveOfferMut = useApproveOffer()
+  const rejectOfferMut = useRejectOffer()
+  const offerBusy = toggleOfferMut.isPending || approveOfferMut.isPending || rejectOfferMut.isPending
 
   useEffect(() => {
     document.title = 'Workspace Pelanggan | TrustBridge'
@@ -273,12 +280,13 @@ export default function CustomerPage() {
   const remainingRevisions = activeProject
     ? Math.max(0, activeProject.revisionQuota - activeProject.revisionsUsed)
     : 0
-  const selectedOfferTotal = activeProject
-    ? calculateSelectedOfferTotal(activeProject.offerItems)
-    : 0
   const pendingReviewCount = activeProject
     ? activeProject.milestones.filter((m) => m.status === 'Menunggu tinjauan').length
     : 0
+  const pendingOfferCount =
+    activeApiProject?.offer_status === 'Menunggu persetujuan Anda'
+      ? activeApiProject.offer_items.length
+      : 0
   const isProjectScopedTab = PROJECT_NAV.some((item) => item.id === activeTab)
   const currentNav = ALL_NAV.find((n) => n.id === activeTab) ?? GLOBAL_NAV[0]
 
@@ -399,6 +407,25 @@ export default function CustomerPage() {
     setActiveTab('daftar')
   }
 
+  async function handleToggleOfferItem(id: string, nextSelected: boolean) {
+    if (!activeApiProjectId) return
+    await toggleOfferMut.mutateAsync({
+      projectId: activeApiProjectId,
+      offerId: Number(id),
+      selected: nextSelected,
+    })
+  }
+
+  async function handleApproveOffer() {
+    if (!activeApiProjectId) return
+    await approveOfferMut.mutateAsync(activeApiProjectId)
+  }
+
+  async function handleRejectOffer() {
+    if (!activeApiProjectId) return
+    await rejectOfferMut.mutateAsync(activeApiProjectId)
+  }
+
   function handleRefreshAll() {
     void projectsQuery.refetch()
     void freelancersQuery.refetch()
@@ -420,16 +447,16 @@ export default function CustomerPage() {
     profile: effectiveProfile,
   }
 
-  const chosenOffers = activeProject ? activeProject.offerItems.filter((item) => item.selected) : []
-
   function renderNavButton(item: NavEntry) {
     const Icon = item.icon
     const count =
-      item.id === 'proyek'
-        ? pendingReviewCount
-        : item.id === 'daftar'
-          ? mappedProjects.length
-          : 0
+      item.id === 'chat'
+        ? pendingOfferCount
+        : item.id === 'proyek'
+          ? pendingReviewCount
+          : item.id === 'daftar'
+            ? mappedProjects.length
+            : 0
     return (
       <button
         key={item.id}
@@ -642,10 +669,13 @@ export default function CustomerPage() {
               <ChatOfferTab
                 key={activeProject.id}
                 project={activeProject}
+                rawOfferStatus={activeApiProject?.offer_status}
+                offerBusy={offerBusy}
+                onSelectProjectId={(id) => setSelectedProjectId(id)}
                 onSendMessage={() => undefined}
-                onToggleOfferItem={() => undefined}
-                onApproveOffer={() => undefined}
-                onRejectOffer={() => undefined}
+                onToggleOfferItem={handleToggleOfferItem}
+                onApproveOffer={handleApproveOffer}
+                onRejectOffer={handleRejectOffer}
                 onOpenPdfPreview={() => setPdfOpen(true)}
               />
             ) : (
@@ -745,85 +775,8 @@ export default function CustomerPage() {
         </div>
       )}
 
-      {pdfOpen && activeProject && (
-        <div
-          className="tbc-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="cust-pdf-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPdfOpen(false)
-          }}
-        >
-          <div className="tbc-modal">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 id="cust-pdf-title" className="text-base font-extrabold text-[#0f172a]">
-                  Pratinjau Dokumen Kesepakatan & Penawaran
-                </h2>
-                <p className="mt-1 text-xs text-[#475569]">
-                  Simulasi PDF. Dokumen resmi hanya terbit dari versi yang disetujui kedua pihak.
-                </p>
-              </div>
-              <button type="button" className="tbc-btn tbc-btn-secondary" onClick={() => setPdfOpen(false)}>
-                Tutup
-              </button>
-            </div>
-
-            <div className="grid gap-3 border-y border-[#e2e8f0] py-4 text-[13px]">
-              <div className="flex flex-wrap justify-between gap-2">
-                <span><strong>Kode proyek:</strong> #{activeProject.id} ({activeProject.agreementVersion})</span>
-                <span className="tbc-status tbc-status-warn">{activeProject.offerStatus}</span>
-              </div>
-              <p className="m-0"><strong>Proyek:</strong> {activeProject.title}</p>
-              <p className="m-0"><strong>Freelancer:</strong> {activeProject.freelancerLabel}</p>
-              <p className="m-0"><strong>Nilai awal:</strong> {formatRupiah(activeProject.baseValue)}</p>
-
-              <table className="tbc-table mt-2">
-                <thead>
-                  <tr>
-                    <th>Fitur tambahan</th>
-                    <th>Rujukan</th>
-                    <th>Biaya</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {chosenOffers.length === 0 ? (
-                    <tr>
-                      <td colSpan={3} className="text-[#475569]">Tidak ada fitur tambahan yang dipilih.</td>
-                    </tr>
-                  ) : (
-                    chosenOffers.map((item) => (
-                      <tr key={item.id}>
-                        <td>{item.label}</td>
-                        <td>{item.clauseRef}</td>
-                        <td>{formatRupiah(item.price)}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-
-              <div className="flex flex-wrap justify-between gap-2 pt-2">
-                <span className="font-semibold text-[#334155]">
-                  Tambahan terpilih: {formatRupiah(selectedOfferTotal)}
-                </span>
-                <strong className="text-base text-[#0f172a]">
-                  Total proyek: {formatRupiah(activeProject.baseValue + selectedOfferTotal)}
-                </strong>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" className="tbc-btn tbc-btn-secondary" onClick={() => window.print()}>
-                Cetak / Simpan PDF
-              </button>
-              <button type="button" className="tbc-btn tbc-btn-primary" onClick={() => setPdfOpen(false)}>
-                Selesai meninjau
-              </button>
-            </div>
-          </div>
-        </div>
+      {pdfOpen && activeApiProject && (
+        <ProjectPdfModal project={activeApiProject} onClose={() => setPdfOpen(false)} />
       )}
     </div>
   )

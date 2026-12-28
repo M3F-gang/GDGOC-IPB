@@ -50,14 +50,18 @@ type workspaceProject struct {
 	Deadline         string               `json:"deadline"`
 	RevisionQuota    uint32               `json:"revision_quota"`
 	RevisionsUsed    uint32               `json:"revisions_used"`
-	AgreementVersion string               `json:"agreement_version"`
-	ClientName       string               `json:"client_name"`
-	FreelancerLabel  string               `json:"freelancer_label"`
-	HasFreelancer    bool                 `json:"has_freelancer"`
-	CreatedAt        time.Time            `json:"created_at"`
-	Clauses          []workspaceClause    `json:"clauses"`
-	Milestones       []workspaceMilestone `json:"milestones"`
-	Events           []workspaceEvent     `json:"events"`
+	AgreementVersion   string               `json:"agreement_version"`
+	ApprovedAddonValue uint32               `json:"approved_addon_value"`
+	OfferVersion       uint32               `json:"offer_version"`
+	OfferStatus        string               `json:"offer_status"`
+	ClientName         string               `json:"client_name"`
+	FreelancerLabel    string               `json:"freelancer_label"`
+	HasFreelancer      bool                 `json:"has_freelancer"`
+	CreatedAt          time.Time            `json:"created_at"`
+	Clauses            []workspaceClause    `json:"clauses"`
+	Milestones         []workspaceMilestone `json:"milestones"`
+	Events             []workspaceEvent     `json:"events"`
+	OfferItems         []workspaceOfferItem `json:"offer_items"`
 }
 
 type openProjectItem struct {
@@ -221,7 +225,8 @@ func (a api) listWorkspaceProjects(c *gin.Context) {
 	rows, err := a.pool.QueryContext(
 		ctx,
 		`SELECT p.id, p.name, p.category, p.scope, p.budget, p.deadline,
-		        p.revision_quota, p.revisions_used, p.agreement_version, p.created_at
+		        p.revision_quota, p.revisions_used, p.agreement_version,
+		        p.approved_addon_value, p.offer_version, p.offer_status, p.created_at
 		 FROM projects p
 		 JOIN members m ON m.project_id = p.id
 		 WHERE m.user_id = ?
@@ -238,13 +243,15 @@ func (a api) listWorkspaceProjects(c *gin.Context) {
 		var p workspaceProject
 		if failed(c, rows.Scan(
 			&p.ID, &p.Name, &p.Category, &p.Scope, &p.Budget, &p.Deadline,
-			&p.RevisionQuota, &p.RevisionsUsed, &p.AgreementVersion, &p.CreatedAt,
+			&p.RevisionQuota, &p.RevisionsUsed, &p.AgreementVersion,
+			&p.ApprovedAddonValue, &p.OfferVersion, &p.OfferStatus, &p.CreatedAt,
 		)) {
 			return
 		}
 		p.Clauses = make([]workspaceClause, 0)
 		p.Milestones = make([]workspaceMilestone, 0)
 		p.Events = make([]workspaceEvent, 0)
+		p.OfferItems = make([]workspaceOfferItem, 0)
 		projects = append(projects, p)
 	}
 	if failed(c, rows.Err()) {
@@ -266,13 +273,15 @@ func (a api) getWorkspaceProjectDetail(c *gin.Context) {
 	err := a.pool.QueryRowContext(
 		ctx,
 		`SELECT id, name, category, scope, budget, deadline,
-		        revision_quota, revisions_used, agreement_version, created_at
+		        revision_quota, revisions_used, agreement_version,
+		        approved_addon_value, offer_version, offer_status, created_at
 		 FROM projects
 		 WHERE id = ?`,
 		base.ID,
 	).Scan(
 		&p.ID, &p.Name, &p.Category, &p.Scope, &p.Budget, &p.Deadline,
-		&p.RevisionQuota, &p.RevisionsUsed, &p.AgreementVersion, &p.CreatedAt,
+		&p.RevisionQuota, &p.RevisionsUsed, &p.AgreementVersion,
+		&p.ApprovedAddonValue, &p.OfferVersion, &p.OfferStatus, &p.CreatedAt,
 	)
 	if failed(c, err) {
 		return
@@ -280,6 +289,7 @@ func (a api) getWorkspaceProjectDetail(c *gin.Context) {
 	p.Clauses = make([]workspaceClause, 0)
 	p.Milestones = make([]workspaceMilestone, 0)
 	p.Events = make([]workspaceEvent, 0)
+	p.OfferItems = make([]workspaceOfferItem, 0)
 	if failed(c, a.hydrateWorkspaceProject(ctx, &p)) {
 		return
 	}
@@ -398,7 +408,30 @@ func (a api) hydrateWorkspaceProject(ctx context.Context, p *workspaceProject) e
 		}
 		p.Events = append(p.Events, ev)
 	}
-	return eRows.Err()
+	if err := eRows.Err(); err != nil {
+		return err
+	}
+
+	oRows, err := a.pool.QueryContext(
+		ctx,
+		`SELECT id, label, clause_ref, reason, price, selected
+		 FROM project_offer_items
+		 WHERE project_id = ?
+		 ORDER BY id ASC`,
+		p.ID,
+	)
+	if err != nil {
+		return err
+	}
+	defer oRows.Close()
+	for oRows.Next() {
+		var item workspaceOfferItem
+		if err := oRows.Scan(&item.ID, &item.Label, &item.ClauseRef, &item.Reason, &item.Price, &item.Selected); err != nil {
+			return err
+		}
+		p.OfferItems = append(p.OfferItems, item)
+	}
+	return oRows.Err()
 }
 
 func (a api) listOpenProjects(c *gin.Context) {

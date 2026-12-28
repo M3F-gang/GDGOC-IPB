@@ -197,14 +197,88 @@ func (a api) invite(c *gin.Context) {
 	}
 }
 func (a api) pdf(c *gin.Context) {
-	p := project(c)
+	ctx := c.Request.Context()
+	base := project(c)
+	p := workspaceProject{
+		ID:         base.ID,
+		Name:       base.Name,
+		Clauses:    make([]workspaceClause, 0),
+		Milestones: make([]workspaceMilestone, 0),
+		Events:     make([]workspaceEvent, 0),
+		OfferItems: make([]workspaceOfferItem, 0),
+	}
+	err := a.pool.QueryRowContext(
+		ctx,
+		`SELECT category, scope, budget, deadline, revision_quota, revisions_used,
+		        agreement_version, approved_addon_value, offer_version, offer_status, created_at
+		 FROM projects
+		 WHERE id = ?`,
+		base.ID,
+	).Scan(
+		&p.Category, &p.Scope, &p.Budget, &p.Deadline, &p.RevisionQuota, &p.RevisionsUsed,
+		&p.AgreementVersion, &p.ApprovedAddonValue, &p.OfferVersion, &p.OfferStatus, &p.CreatedAt,
+	)
+	if failed(c, err) || failed(c, a.hydrateWorkspaceProject(ctx, &p)) {
+		return
+	}
+
+	var selectedOfferTotal uint32
+	for _, item := range p.OfferItems {
+		if item.Selected {
+			selectedOfferTotal += item.Price
+		}
+	}
+
 	m := maroto.New()
-	m.AddRows(text.NewRow(15, "TrustBridge | Ringkasan proyek"), text.NewRow(25, fmt.Sprintf("Proyek #%d - %s", p.ID, p.Name)), text.NewRow(12, "Diunduh oleh "+user(c).Name+" ("+user(c).Role+")"))
+	m.AddRows(
+		text.NewRow(14, fmt.Sprintf("TrustBridge | Ringkasan Kesepakatan & Penawaran (%s)", p.AgreementVersion)),
+		text.NewRow(10, fmt.Sprintf("Proyek #%d - %s", p.ID, p.Name)),
+		text.NewRow(8, fmt.Sprintf("Kategori: %s | Tenggat: %s", p.Category, p.Deadline)),
+		text.NewRow(8, fmt.Sprintf("Klien: %s | Freelancer: %s", p.ClientName, p.FreelancerLabel)),
+		text.NewRow(8, fmt.Sprintf("Revisi terpakai: %d/%d", p.RevisionsUsed, p.RevisionQuota)),
+		text.NewRow(8, fmt.Sprintf("Nilai awal: %s | Tambahan disetujui: %s | Total disetujui: %s",
+			formatRupiahSimple(p.Budget),
+			formatRupiahSimple(p.ApprovedAddonValue),
+			formatRupiahSimple(p.Budget+p.ApprovedAddonValue),
+		)),
+		text.NewRow(10, fmt.Sprintf("Penawaran tambahan (v%d) - Status: %s", p.OfferVersion, p.OfferStatus)),
+	)
+
+	if len(p.OfferItems) == 0 {
+		m.AddRows(text.NewRow(8, "- Belum ada item penawaran tambahan."))
+	} else {
+		for _, item := range p.OfferItems {
+			mark := "[ ]"
+			if item.Selected {
+				mark = "[x]"
+			}
+			line := fmt.Sprintf("%s %s (%s) - %s", mark, item.Label, item.ClauseRef, formatRupiahSimple(item.Price))
+			m.AddRows(text.NewRow(8, line))
+		}
+		m.AddRows(text.NewRow(8, fmt.Sprintf("Total tambahan terpilih: %s", formatRupiahSimple(selectedOfferTotal))))
+	}
+
+	m.AddRows(text.NewRow(10, "Ringkasan Milestone"))
+	if len(p.Milestones) == 0 {
+		m.AddRows(text.NewRow(8, "- Belum ada milestone."))
+	} else {
+		for _, ms := range p.Milestones {
+			m.AddRows(text.NewRow(8, fmt.Sprintf("- %s | %s | %s", ms.Title, formatRupiahSimple(ms.Amount), ms.Status)))
+		}
+	}
+
+	m.AddRows(text.NewRow(10, fmt.Sprintf("Diunduh oleh %s (%s). Simulasi escrow TrustBridge, bukan transaksi riil.", user(c).Name, user(c).Role)))
+
 	doc, err := m.Generate()
 	if failed(c, err) {
 		return
 	}
-	c.Header("Content-Disposition", "attachment; filename=project.pdf")
+	disposition := "attachment"
+	if strings.EqualFold(c.Query("disposition"), "inline") {
+		disposition = "inline"
+	}
+	c.Header("Content-Disposition", fmt.Sprintf(`%s; filename="trustbridge-project-%d.pdf"`, disposition, p.ID))
+	c.Header("X-Content-Type-Options", "nosniff")
 	c.Data(200, "application/pdf", doc.GetBytes())
 }
 
