@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
   FolderKanban,
@@ -13,122 +13,23 @@ import {
 import { useAccountAction, useProfile } from './accounts'
 import {
   formatChatTime,
-  useMyProjects,
   useProjectMessages,
   useSendProjectMessage,
 } from './lib/chatApi'
+import {
+  useCreateOfferItem,
+  useDeleteOfferItem,
+  useJoinOpenProject,
+  useOpenProjects,
+  useSubmitMilestoneProof,
+  useWorkspaceProjects,
+} from './lib/workspaceApi'
+import ProjectPdfModal from './components/workspace/ProjectPdfModal'
 import './customer/customer.css'
 import './Freelancer.css'
 
 type Section = 'proyek' | 'cari' | 'chat' | 'pendapatan'
 type Category = 'Semua' | 'Company Profile' | 'Landing Page' | 'Web App' | 'Toko Online'
-
-interface OpenProject {
-  id: number
-  name: string
-  client: string
-  category: Exclude<Category, 'Semua'>
-  budget: number
-  deadline: string
-  revisionsTotal: number
-  scope: string
-}
-
-interface Milestone {
-  id: number
-  title: string
-  amount: number
-  status: 'Dikerjakan' | 'Menunggu Tinjauan' | 'Disetujui'
-  proof?: string
-}
-
-interface ChatMessage {
-  id: number
-  sender: 'klien' | 'freelancer'
-  text: string
-  time: string
-}
-
-interface Project {
-  id: number
-  name: string
-  client: string
-  budget: number
-  revisionsLeft: number
-  revisionsTotal: number
-  escrowStatus: string
-  milestones: Milestone[]
-  messages: ChatMessage[]
-}
-
-const initialProjects: Project[] = [
-  {
-    id: 1,
-    name: 'Website Profil Perusahaan (5 Halaman)',
-    client: 'PT Maju Bersama',
-    budget: 2000000,
-    revisionsLeft: 2,
-    revisionsTotal: 2,
-    escrowStatus: 'Didanai (Simulasi)',
-    milestones: [
-      { id: 1, title: 'Desain & 5 Halaman Statis', amount: 1200000, status: 'Disetujui', proof: 'https://demo.trustbridge.local/v1' },
-      { id: 2, title: 'Responsif Mobile & Uji Browser', amount: 800000, status: 'Dikerjakan' },
-    ],
-    messages: [
-      { id: 1, sender: 'klien', text: 'Halo kak, untuk halaman profil sudah oke ya.', time: '10:12' },
-      { id: 2, sender: 'freelancer', text: 'Siap Pak, saat ini lanjut tahap responsif mobile.', time: '10:15' },
-      { id: 3, sender: 'klien', text: 'Kak, ganti warna tombol dan hurufnya ya. Sekalian tambah dashboard admin sama pembayaran online.', time: '14:20' },
-    ],
-  },
-  {
-    id: 2,
-    name: 'Landing Page UMKM Kopi',
-    client: 'Kopi Nusantara',
-    budget: 1200000,
-    revisionsLeft: 1,
-    revisionsTotal: 2,
-    escrowStatus: 'Didanai (Simulasi)',
-    milestones: [
-      { id: 1, title: 'Desain & Katalog Produk', amount: 1200000, status: 'Dikerjakan' },
-    ],
-    messages: [
-      { id: 1, sender: 'klien', text: 'Tolong fotonya dibuat lebih terang ya kak.', time: 'Kemarin' },
-    ],
-  },
-]
-
-const openProjectsData: OpenProject[] = [
-  {
-    id: 101,
-    name: 'Website Klinik Gigi Sehat',
-    client: 'Klinik Dentis',
-    category: 'Company Profile',
-    budget: 2500000,
-    deadline: '14 Hari',
-    revisionsTotal: 2,
-    scope: 'Beranda, Layanan, Profil Dokter, Kontak, dan Peta Lokasi.',
-  },
-  {
-    id: 102,
-    name: 'Katalog Online Batik Solo',
-    client: 'Batik Sekar',
-    category: 'Toko Online',
-    budget: 3500000,
-    deadline: '21 Hari',
-    revisionsTotal: 3,
-    scope: 'Katalog produk, filter ukuran/motif, dan keranjang belanja.',
-  },
-  {
-    id: 103,
-    name: 'Dashboard Monitoring Inventaris',
-    client: 'CV Logistik Jaya',
-    category: 'Web App',
-    budget: 4500000,
-    deadline: '30 Hari',
-    revisionsTotal: 2,
-    scope: 'Login admin, tabel stok barang, dan grafik keluar-masuk.',
-  },
-]
 
 function formatRp(n: number) {
   return 'Rp' + n.toLocaleString('id-ID')
@@ -140,28 +41,61 @@ export default function Freelancer() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [section, setSection] = useState<Section>('proyek')
   const flProfile = account?.freelancer
-  const displayName = flProfile?.display_name || account?.name || 'Freelancer Demo'
+  const displayName = flProfile?.display_name || account?.name || 'Freelancer'
 
-  const [projects, setProjects] = useState<Project[]>(initialProjects)
-  const [openProjects, setOpenProjects] = useState<OpenProject[]>(openProjectsData)
   const [categoryFilter, setCategoryFilter] = useState<Category>('Semua')
-  const [activeId, setActiveId] = useState<number>(1)
-  const [proofInput, setProofInput] = useState('')
+  const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null)
+  const [proofInputs, setProofInputs] = useState<Record<number, { url: string; note: string }>>({})
+  const [proofError, setProofError] = useState('')
+  const [proofSuccess, setProofSuccess] = useState('')
+  const [joinError, setJoinError] = useState('')
+  const [joinSuccess, setJoinSuccess] = useState('')
+  const [busyJoinId, setBusyJoinId] = useState<number | null>(null)
+  const [busyMilestoneId, setBusyMilestoneId] = useState<number | null>(null)
   const [chatInput, setChatInput] = useState('')
   const [chatError, setChatError] = useState('')
   const [analyzedMsg, setAnalyzedMsg] = useState<string | null>(null)
-  const [apiProjectId, setApiProjectId] = useState<number | null>(null)
+  const [offerLabel, setOfferLabel] = useState('')
+  const [offerClause, setOfferClause] = useState('Klausul 2')
+  const [offerReason, setOfferReason] = useState('')
+  const [offerPrice, setOfferPrice] = useState('')
+  const [offerError, setOfferError] = useState('')
+  const [offerFeedback, setOfferFeedback] = useState('')
+  const [pdfOpen, setPdfOpen] = useState(false)
 
-  const apiProjectsQuery = useMyProjects(Boolean(account))
-  const apiProjects = apiProjectsQuery.data ?? []
-  const resolvedApiProjectId = account ? (apiProjectId ?? apiProjects[0]?.id ?? null) : null
-  const usingLiveChat = resolvedApiProjectId !== null
+  const workspaceProjectsQuery = useWorkspaceProjects(Boolean(account))
+  const openProjectsQuery = useOpenProjects(Boolean(account), categoryFilter)
+  const joinProjectMut = useJoinOpenProject()
+  const submitProofMut = useSubmitMilestoneProof()
+  const createOfferMut = useCreateOfferItem()
+  const deleteOfferMut = useDeleteOfferItem()
+
+  const projects = useMemo(
+    () => workspaceProjectsQuery.data ?? [],
+    [workspaceProjectsQuery.data],
+  )
+  const openProjects = useMemo(
+    () => openProjectsQuery.data ?? [],
+    [openProjectsQuery.data],
+  )
+
+  const activeProject = useMemo(() => {
+    if (projects.length === 0) return null
+    if (selectedProjectId !== null) {
+      return projects.find((p) => p.id === selectedProjectId) ?? projects[0]
+    }
+    return projects[0]
+  }, [projects, selectedProjectId])
+
+  const resolvedApiProjectId = activeProject?.id ?? null
   const liveMessagesQuery = useProjectMessages(resolvedApiProjectId)
   const sendLiveMessage = useSendProjectMessage()
   const chatEndRef = useRef<HTMLDivElement>(null)
-  const displayedMessageCount = usingLiveChat
-    ? (liveMessagesQuery.data?.length ?? 0)
-    : (projects.find(p => p.id === activeId) || projects[0]).messages.length
+  const displayedMessageCount = liveMessagesQuery.data?.length ?? 0
+
+  useEffect(() => {
+    document.title = 'Workspace Freelancer | TrustBridge'
+  }, [])
 
   useEffect(() => {
     if (section === 'chat') {
@@ -169,386 +103,748 @@ export default function Freelancer() {
     }
   }, [section, displayedMessageCount, resolvedApiProjectId])
 
-  const activeProject = projects.find(p => p.id === activeId) || projects[0]
-
-  function submitProof(e: FormEvent, milestoneId: number) {
+  async function handleSubmitProof(e: FormEvent, milestoneId: number) {
     e.preventDefault()
-    if (!proofInput.trim()) return
-    setProjects(prev => prev.map(p => p.id !== activeProject.id ? p : {
-      ...p,
-      milestones: p.milestones.map(m => m.id === milestoneId ? { ...m, status: 'Menunggu Tinjauan', proof: proofInput.trim() } : m),
-    }))
-    setProofInput('')
+    if (!activeProject) return
+    const current = proofInputs[milestoneId] ?? { url: '', note: '' }
+    const url = current.url.trim()
+    if (!url) return
+    setProofError('')
+    setProofSuccess('')
+    setBusyMilestoneId(milestoneId)
+    try {
+      await submitProofMut.mutateAsync({
+        projectId: activeProject.id,
+        milestoneId,
+        evidenceUrl: url,
+        evidenceNote: current.note.trim(),
+      })
+      setProofInputs((prev) => {
+        const next = { ...prev }
+        delete next[milestoneId]
+        return next
+      })
+      setProofSuccess('Bukti hasil kerja terkirim dan menunggu tinjauan pelanggan.')
+    } catch (err) {
+      setProofError(err instanceof Error ? err.message : 'Gagal mengirim bukti hasil.')
+    } finally {
+      setBusyMilestoneId(null)
+    }
   }
 
   async function sendMessage(e: FormEvent) {
     e.preventDefault()
+    if (resolvedApiProjectId === null) return
     const body = chatInput.trim()
     if (!body) return
     setChatError('')
-    if (usingLiveChat && resolvedApiProjectId !== null) {
-      try {
-        await sendLiveMessage.mutateAsync({ projectId: resolvedApiProjectId, body })
-        setChatInput('')
-      } catch (err) {
-        setChatError(err instanceof Error ? err.message : 'Gagal mengirim pesan.')
-      }
+    try {
+      await sendLiveMessage.mutateAsync({ projectId: resolvedApiProjectId, body })
+      setChatInput('')
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : 'Gagal mengirim pesan.')
+    }
+  }
+
+  async function handleTakeProject(projectId: number, projectName: string) {
+    setJoinError('')
+    setJoinSuccess('')
+    setBusyJoinId(projectId)
+    try {
+      await joinProjectMut.mutateAsync(projectId)
+      setSelectedProjectId(projectId)
+      setJoinSuccess(`Anda berhasil bergabung ke proyek "${projectName}".`)
+      setSection('proyek')
+    } catch (err) {
+      setJoinError(err instanceof Error ? err.message : 'Gagal mengambil proyek.')
+    } finally {
+      setBusyJoinId(null)
+    }
+  }
+
+  async function handleAddOffer(
+    preset?: { label: string; clauseRef: string; reason: string; price: number },
+  ) {
+    if (!activeProject) return
+    const label = (preset?.label ?? offerLabel).trim()
+    const clause_ref = (preset?.clauseRef ?? offerClause).trim() || 'Klausul 2'
+    const reason = (preset?.reason ?? offerReason).trim()
+    const digits = offerPrice.replace(/\D/g, '')
+    const price = preset?.price ?? (digits ? Number(digits) : 0)
+    if (!label || price <= 0) {
+      setOfferError('Isi nama fitur tambahan dan harga lebih dari Rp0.')
       return
     }
-    const nextMsg: ChatMessage = { id: Date.now(), sender: 'freelancer', text: body, time: 'Baru saja' }
-    setProjects(prev => prev.map(p => p.id !== activeProject.id ? p : { ...p, messages: [...p.messages, nextMsg] }))
-    setChatInput('')
-  }
-
-  function takeProject(op: OpenProject) {
-    const newProj: Project = {
-      id: op.id,
-      name: op.name,
-      client: op.client,
-      budget: op.budget,
-      revisionsLeft: op.revisionsTotal,
-      revisionsTotal: op.revisionsTotal,
-      escrowStatus: 'Menunggu Pendanaan',
-      milestones: [{ id: 1, title: 'Tahap 1: ' + op.scope.slice(0, 35) + '…', amount: op.budget, status: 'Dikerjakan' }],
-      messages: [{ id: 1, sender: 'klien', text: `Halo, silakan tinjau scope proyek ${op.name}.`, time: 'Baru saja' }],
+    setOfferError('')
+    setOfferFeedback('')
+    try {
+      await createOfferMut.mutateAsync({
+        projectId: activeProject.id,
+        label,
+        clause_ref,
+        reason,
+        price,
+      })
+      if (!preset) {
+        setOfferLabel('')
+        setOfferReason('')
+        setOfferPrice('')
+      }
+      setOfferFeedback(`Item "${label}" ditambahkan dan tersinkronisasi ke halaman pelanggan.`)
+    } catch (err) {
+      setOfferError(err instanceof Error ? err.message : 'Gagal menambahkan fitur.')
     }
-    setProjects(prev => [newProj, ...prev])
-    setOpenProjects(prev => prev.filter(item => item.id !== op.id))
-    setActiveId(op.id)
-    setSection('proyek')
   }
 
-  const doneCount = activeProject.milestones.filter(m => m.status === 'Disetujui').length
-  const progressPct = Math.round((doneCount / activeProject.milestones.length) * 100)
-  const filteredOpen = categoryFilter === 'Semua' ? openProjects : openProjects.filter(p => p.category === categoryFilter)
+  async function handleDeleteOffer(offerId: number) {
+    if (!activeProject) return
+    setOfferError('')
+    setOfferFeedback('')
+    try {
+      await deleteOfferMut.mutateAsync({ projectId: activeProject.id, offerId })
+      setOfferFeedback('Item penawaran dihapus.')
+    } catch (err) {
+      setOfferError(err instanceof Error ? err.message : 'Gagal menghapus item.')
+    }
+  }
 
-  const totalReleased = projects.flatMap(p => p.milestones).filter(m => m.status === 'Disetujui').reduce((s, m) => s + m.amount, 0)
-  const totalEscrow = projects.flatMap(p => p.milestones).filter(m => m.status !== 'Disetujui').reduce((s, m) => s + m.amount, 0)
+  const allMilestones = projects.flatMap((p) => p.milestones)
+  const totalReleased = allMilestones
+    .filter((m) => m.status === 'Disetujui')
+    .reduce((sum, m) => sum + m.amount, 0)
+  const totalEscrow = allMilestones
+    .filter((m) => m.status !== 'Disetujui' && m.status !== 'Menunggu pendanaan')
+    .reduce((sum, m) => sum + m.amount, 0)
 
   if (!flProfile) return null
 
-  return <div className={sidebarOpen ? 'tbc-app fl-ocean' : 'tbc-app fl-ocean tbc-sidebar-collapsed'}>
-    <aside className="tbc-rail" aria-label="Menu workspace freelancer">
-      <div className="tbc-brand-row">
-        <Link to="/" className="tbc-brand" title="TrustBridge Beranda">
-          {sidebarOpen ? (
-            <>trust<span>bridge</span></>
-          ) : (
-            <>t<span>b</span></>
-          )}
-        </Link>
-        <button
-          type="button"
-          className="tbc-sidebar-toggle"
-          aria-label={sidebarOpen ? 'Ciutkan sidebar' : 'Perluas sidebar'}
-          aria-expanded={sidebarOpen}
-          onClick={() => setSidebarOpen(prev => !prev)}
-        >
-          {sidebarOpen ? <PanelLeftClose size={17} strokeWidth={2} /> : <PanelLeftOpen size={17} strokeWidth={2} />}
-        </button>
-      </div>
+  const doneCount = activeProject
+    ? activeProject.milestones.filter((m) => m.status === 'Disetujui').length
+    : 0
+  const milestoneCount = activeProject?.milestones.length ?? 0
+  const progressPct = milestoneCount > 0 ? Math.round((doneCount / milestoneCount) * 100) : 0
+  const remainingRevisions = activeProject
+    ? Math.max(0, activeProject.revision_quota - activeProject.revisions_used)
+    : 0
 
-      <nav className="tbc-nav" aria-label="Menu utama freelancer">
-        <button type="button" className={section === 'proyek' ? 'tbc-nav-item is-active' : 'tbc-nav-item'} onClick={() => setSection('proyek')}>
-          <span className="tbc-nav-main">
-            <FolderKanban size={18} strokeWidth={1.9} className="tbc-nav-icon" />
-            <span className="tbc-nav-text">Proyek Saya</span>
-          </span>
-          <span className="tbc-nav-count is-neutral">{projects.length}</span>
-        </button>
-        <button type="button" className={section === 'cari' ? 'tbc-nav-item is-active' : 'tbc-nav-item'} onClick={() => setSection('cari')}>
-          <span className="tbc-nav-main">
-            <Search size={18} strokeWidth={1.9} className="tbc-nav-icon" />
-            <span className="tbc-nav-text">Cari Proyek</span>
-          </span>
-        </button>
-
-        <div className="tbc-nav-divider" aria-hidden="true" />
-
-        <div className="tbc-project-switcher">
-          <label htmlFor="fl-active-project" className="tbc-switcher-label">Proyek aktif</label>
-          <select
-            id="fl-active-project"
-            className="tbc-switcher-select"
-            value={activeProject.id}
-            onChange={e => setActiveId(Number(e.target.value))}
-          >
-            {projects.map(p => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-        </div>
-
-        <button type="button" className={section === 'chat' ? 'tbc-nav-item is-active' : 'tbc-nav-item'} onClick={() => setSection('chat')}>
-          <span className="tbc-nav-main">
-            <MessageSquareText size={18} strokeWidth={1.9} className="tbc-nav-icon" />
-            <span className="tbc-nav-text">Chat Pelanggan</span>
-          </span>
-          <span className="tbc-nav-count">{displayedMessageCount}</span>
-        </button>
-        <button type="button" className={section === 'pendapatan' ? 'tbc-nav-item is-active' : 'tbc-nav-item'} onClick={() => setSection('pendapatan')}>
-          <span className="tbc-nav-main">
-            <Wallet size={18} strokeWidth={1.9} className="tbc-nav-icon" />
-            <span className="tbc-nav-text">Pendapatan Simulasi</span>
-          </span>
-        </button>
-      </nav>
-
-      <div className="tbc-rail-foot">
-        <Link to="/" className="tbc-foot-link">
-          <Home size={16} strokeWidth={1.9} />
-          <span>Kembali ke beranda</span>
-        </Link>
-        {account ? (
-          <button type="button" className="tbc-foot-link" onClick={() => accountAction.mutate({ type: 'logout' })}>
-            <UserCircle2 size={16} strokeWidth={1.9} />
-            <span>Keluar ({account.name})</span>
-          </button>
-        ) : (
-          <Link to="/login" className="tbc-foot-link">
-            <UserCircle2 size={16} strokeWidth={1.9} />
-            <span>Halaman akun</span>
-          </Link>
-        )}
-      </div>
-    </aside>
-
-    <div className="tbc-main">
-      <header className="tbc-topbar">
-        <div className="tbc-topbar-left">
-          <span className={usingLiveChat ? 'fl-live-pill is-live' : 'fl-live-pill'}>
-            {usingLiveChat ? 'Live' : 'Simulasi lokal'}
-          </span>
-          <span className="tbc-topbar-note">
-            {usingLiveChat
-              ? `Terhubung sebagai ${displayName} · Tarif ${formatRp(flProfile.rate)}`
-              : 'Masuk untuk mengaktifkan chat live antar akun pelanggan & freelancer.'}
-          </span>
-        </div>
-        <div className="tbc-topbar-actions">
-          {!account && (
-            <Link to="/login" className="tbc-btn tbc-btn-secondary">
-              Masuk akun
-            </Link>
-          )}
-        </div>
-      </header>
-
-      <main className="tbc-content">
-      {section === 'proyek' && <>
-        <div className="fl-project-tabs">
-          {projects.map(p => (
-            <button key={p.id} className={p.id === activeProject.id ? 'active' : ''} onClick={() => setActiveId(p.id)}>
-              {p.name}
-            </button>
-          ))}
-        </div>
-
-        <section className="fl-card">
-          <div className="fl-stepper" aria-label="Tahap proyek">
-            {['Kesepakatan', 'Didanai', 'Pengerjaan', 'Tinjauan Klien', 'Selesai'].map((step, idx) => {
-              const activeStep = doneCount === activeProject.milestones.length ? 4 : doneCount > 0 ? 3 : 2
-              return (
-                <div key={step} className={`fl-step ${idx < activeStep ? 'done' : idx === activeStep ? 'active' : ''}`}>
-                  <span className="fl-step-dot">{idx < activeStep ? '✓' : idx + 1}</span>
-                  <span className="fl-step-label">{step}</span>
-                </div>
-              )
-            })}
-          </div>
-          <small>Klien: {activeProject.client} · {activeProject.escrowStatus}</small>
-          <h1>{activeProject.name}</h1>
-          <p className="fl-meta">Nilai: <strong>{formatRp(activeProject.budget)}</strong> · Sisa Revisi: <strong>{activeProject.revisionsLeft}/{activeProject.revisionsTotal}</strong></p>
-
-          <div className="fl-progress-wrap">
-            <small>Progres Milestone: {doneCount}/{activeProject.milestones.length} Disetujui ({progressPct}%)</small>
-            <div className="fl-progress-bar"><div className="fl-progress-fill" style={{ width: `${progressPct}%` }} /></div>
-          </div>
-
-          <div className="fl-list">
-            {activeProject.milestones.map(m => (
-              <div key={m.id} className="fl-item">
-                <div className="fl-item-head">
-                  <div><strong>{m.id}. {m.title}</strong><span> ({formatRp(m.amount)})</span></div>
-                  <span className="fl-pill">{m.status}</span>
-                </div>
-                {m.proof && <small>Bukti: {m.proof}</small>}
-                {m.status === 'Dikerjakan' && (
-                  <form className="fl-inline-form" onSubmit={e => submitProof(e, m.id)}>
-                    <input type="url" placeholder="Tempel link bukti hasil..." value={proofInput} onChange={e => setProofInput(e.target.value)} required />
-                    <button type="submit">Kirim Bukti</button>
-                  </form>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      </>}
-
-      {section === 'cari' && <>
-        <div className="fl-filter-row">
-          {(['Semua', 'Company Profile', 'Landing Page', 'Web App', 'Toko Online'] as Category[]).map(cat => (
-            <button key={cat} className={categoryFilter === cat ? 'active' : ''} onClick={() => setCategoryFilter(cat)}>{cat}</button>
-          ))}
-        </div>
-
-        <div className="fl-open-grid">
-          {filteredOpen.map(op => (
-            <article key={op.id} className="fl-open-card">
-              <span className="fl-cat-badge">{op.category}</span>
-              <h3>{op.name}</h3>
-              <small>Klien: {op.client} · Tenggat: {op.deadline}</small>
-              <p>{op.scope}</p>
-              <strong>{formatRp(op.budget)} · Jatah {op.revisionsTotal}x revisi</strong>
-              <button type="button" onClick={() => takeProject(op)}>Tinjau & Ambil Proyek</button>
-            </article>
-          ))}
-          {filteredOpen.length === 0 && <p>Belum ada proyek terbuka untuk kategori ini.</p>}
-        </div>
-      </>}
-
-      {section === 'chat' && <div className="fl-chat-layout">
-        <section className="fl-card fl-chat-main">
-        <div className="fl-chat-head">
-          <div className="fl-chat-title-group">
-            <h2>{usingLiveChat ? `Chat Proyek (#${resolvedApiProjectId})` : `Chat: ${activeProject.client}`}</h2>
-            <span className={usingLiveChat ? 'fl-live-pill is-live' : 'fl-live-pill'}>
-              {usingLiveChat ? 'Live' : 'Simulasi'}
-            </span>
-          </div>
-          {usingLiveChat ? (
-            <select aria-label="Pilih proyek chat server" value={resolvedApiProjectId ?? ''} onChange={e => { setApiProjectId(Number(e.target.value)); setAnalyzedMsg(null) }}>
-              {apiProjects.map(p => <option key={p.id} value={p.id}>#{p.id} · {p.name}</option>)}
-            </select>
-          ) : (
-            <select aria-label="Pilih proyek simulasi" value={activeProject.id} onChange={e => { setActiveId(Number(e.target.value)); setAnalyzedMsg(null) }}>
-              {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          )}
-        </div>
-
-        {chatError && <p role="alert" className="fl-error-banner">{chatError}</p>}
-        {account && apiProjectsQuery.isError && (
-          <p role="alert" className="fl-error-banner">
-            {apiProjectsQuery.error instanceof Error ? apiProjectsQuery.error.message : 'Gagal memuat proyek dari server.'}
-          </p>
-        )}
-
-        <div className="fl-chat-box" aria-live="polite">
-          {usingLiveChat ? (
-            liveMessagesQuery.isError ? (
-              <p role="alert" className="fl-error-banner">
-                {liveMessagesQuery.error instanceof Error ? liveMessagesQuery.error.message : 'Gagal memuat pesan dari server.'}
-              </p>
-            ) : liveMessagesQuery.isPending ? (
-              <p className="fl-sub">Memuat pesan dari server...</p>
-            ) : (liveMessagesQuery.data ?? []).length === 0 ? (
-              <p className="fl-sub">Belum ada pesan pada proyek ini. Tulis pesan pertama di bawah.</p>
+  return (
+    <div className={sidebarOpen ? 'tbc-app fl-ocean' : 'tbc-app fl-ocean tbc-sidebar-collapsed'}>
+      <aside className="tbc-rail" aria-label="Menu workspace freelancer">
+        <div className="tbc-brand-row">
+          <Link to="/" className="tbc-brand" title="TrustBridge Beranda">
+            {sidebarOpen ? (
+              <>trust<span>bridge</span></>
             ) : (
-              (liveMessagesQuery.data ?? []).map(msg => {
-                const isSelf = msg.sender_id === account?.id
-                return (
-                  <div key={msg.id} className={`fl-msg ${isSelf ? 'freelancer' : 'klien'}`}>
-                    <p>{msg.body}</p>
-                    <div className="fl-msg-foot">
-                      <small>{isSelf ? `${msg.sender_name} (Anda)` : msg.sender_name} · {formatChatTime(msg.created_at)}</small>
-                      {!isSelf && (
-                        <button type="button" className="fl-analyze-btn" onClick={() => setAnalyzedMsg(msg.body)}>
-                          Analisis AI
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )
-              })
-            )
-          ) : (
-            activeProject.messages.map(msg => (
-              <div key={msg.id} className={`fl-msg ${msg.sender}`}>
-                <p>{msg.text}</p>
-                <div className="fl-msg-foot">
-                  <small>{msg.time}</small>
-                  {msg.sender === 'klien' && (
-                    <button type="button" className="fl-analyze-btn" onClick={() => setAnalyzedMsg(msg.text)}>
-                      Analisis AI
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
-          <div ref={chatEndRef} />
-        </div>
-
-        {analyzedMsg && <div className="fl-ai-box">
-          <strong>Hasil Analisis AI Agent:</strong>
-          <p className="fl-sub">Pesan: “{analyzedMsg}”</p>
-          <ul>
-            <li>Ganti warna & huruf: <b>Revisi</b> (Masuk jatah revisi)</li>
-            <li>Dashboard admin & pembayaran online: <b>Pekerjaan Tambahan</b> (Estimasi tarif: {formatRp(flProfile.rate * 2)})</li>
-          </ul>
-          <button type="button" className="fl-ai-close" onClick={() => setAnalyzedMsg(null)}>Tutup Analisis</button>
-        </div>}
-
-        <form className="fl-inline-form" onSubmit={sendMessage}>
-          <input
-            aria-label="Tulis balasan ke pelanggan"
-            placeholder="Tulis balasan ke pelanggan..."
-            value={chatInput}
-            onChange={e => setChatInput(e.target.value)}
-            required
-          />
-          <button type="submit" disabled={sendLiveMessage.isPending}>
-            {sendLiveMessage.isPending ? 'Mengirim...' : 'Kirim'}
+              <>t<span>b</span></>
+            )}
+          </Link>
+          <button
+            type="button"
+            className="tbc-sidebar-toggle"
+            aria-label={sidebarOpen ? 'Ciutkan sidebar' : 'Perluas sidebar'}
+            aria-expanded={sidebarOpen}
+            onClick={() => setSidebarOpen((prev) => !prev)}
+          >
+            {sidebarOpen ? <PanelLeftClose size={17} strokeWidth={2} /> : <PanelLeftOpen size={17} strokeWidth={2} />}
           </button>
-        </form>
-      </section>
-
-      <aside className="fl-card fl-ai-panel" aria-label="Panel Analisis AI dan Penawaran">
-        <div className="fl-ai-panel-head">
-          <h3>Analisis AI &amp; Penawaran</h3>
-          <span className="fl-pill">Human-in-the-loop</span>
         </div>
-        {analyzedMsg ? (
-          <div className="fl-ai-box">
-            <strong>Hasil Klasifikasi Permintaan</strong>
-            <p className="fl-sub">Pesan: “{analyzedMsg}”</p>
-            <ul>
-              <li>Ganti warna &amp; huruf: <b>Revisi</b> (Masuk jatah revisi)</li>
-              <li>Dashboard admin &amp; pembayaran online: <b>Pekerjaan Tambahan</b> (Estimasi: {formatRp(flProfile.rate * 2)})</li>
-            </ul>
-            <button type="button" className="fl-ai-close" onClick={() => setAnalyzedMsg(null)}>Tutup Analisis</button>
+
+        <nav className="tbc-nav" aria-label="Menu utama freelancer">
+          <button type="button" className={section === 'proyek' ? 'tbc-nav-item is-active' : 'tbc-nav-item'} onClick={() => setSection('proyek')}>
+            <span className="tbc-nav-main">
+              <FolderKanban size={18} strokeWidth={1.9} className="tbc-nav-icon" />
+              <span className="tbc-nav-text">Proyek Saya</span>
+            </span>
+            <span className="tbc-nav-count is-neutral">{projects.length}</span>
+          </button>
+          <button type="button" className={section === 'cari' ? 'tbc-nav-item is-active' : 'tbc-nav-item'} onClick={() => setSection('cari')}>
+            <span className="tbc-nav-main">
+              <Search size={18} strokeWidth={1.9} className="tbc-nav-icon" />
+              <span className="tbc-nav-text">Cari Proyek</span>
+            </span>
+          </button>
+
+          <div className="tbc-nav-divider" aria-hidden="true" />
+
+          <div className="tbc-project-switcher">
+            <label htmlFor="fl-active-project" className="tbc-switcher-label">Proyek aktif</label>
+            <select
+              id="fl-active-project"
+              className="tbc-switcher-select"
+              disabled={projects.length === 0}
+              value={resolvedApiProjectId ?? ''}
+              onChange={(e) => {
+                setSelectedProjectId(Number(e.target.value))
+                setAnalyzedMsg(null)
+              }}
+            >
+              {projects.length === 0 ? (
+                <option value="">Belum ada proyek</option>
+              ) : (
+                projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    #{p.id} · {p.name}
+                  </option>
+                ))
+              )}
+            </select>
           </div>
-        ) : (
-          <p className="fl-sub">Klik tombol <b>Analisis AI</b> pada pesan pelanggan untuk melihat klasifikasi revisi vs pekerjaan tambahan.</p>
-        )}
-        <div className="fl-offer-box">
-          <h4>Draf Penawaran Tambahan</h4>
-          <p className="fl-sub">Dihitung dari tarif dasar Anda: <strong>{formatRp(flProfile.rate)}</strong> / fitur</p>
-          <div className="fl-offer-row">
-            <span>Dashboard Admin</span>
-            <strong>{formatRp(flProfile.rate)}</strong>
-          </div>
-          <div className="fl-offer-row">
-            <span>Pembayaran Online</span>
-            <strong>{formatRp(Math.round(flProfile.rate * 1.5))}</strong>
-          </div>
-          <div className="fl-offer-total">
-            <span>Total Draf Tambahan</span>
-            <strong>{formatRp(flProfile.rate + Math.round(flProfile.rate * 1.5))}</strong>
-          </div>
+
+          <button type="button" className={section === 'chat' ? 'tbc-nav-item is-active' : 'tbc-nav-item'} onClick={() => setSection('chat')}>
+            <span className="tbc-nav-main">
+              <MessageSquareText size={18} strokeWidth={1.9} className="tbc-nav-icon" />
+              <span className="tbc-nav-text">Chat Pelanggan</span>
+            </span>
+            <span className="tbc-nav-count">{displayedMessageCount}</span>
+          </button>
+          <button type="button" className={section === 'pendapatan' ? 'tbc-nav-item is-active' : 'tbc-nav-item'} onClick={() => setSection('pendapatan')}>
+            <span className="tbc-nav-main">
+              <Wallet size={18} strokeWidth={1.9} className="tbc-nav-icon" />
+              <span className="tbc-nav-text">Pendapatan Simulasi</span>
+            </span>
+          </button>
+        </nav>
+
+        <div className="tbc-rail-foot">
+          <Link to="/freelancer/profil" className="tbc-foot-link">
+            <UserCircle2 size={16} strokeWidth={1.9} />
+            <span>Edit profil jasa</span>
+          </Link>
+          <Link to="/" className="tbc-foot-link">
+            <Home size={16} strokeWidth={1.9} />
+            <span>Kembali ke beranda</span>
+          </Link>
+          {account && (
+            <button type="button" className="tbc-foot-link" onClick={() => accountAction.mutate({ type: 'logout' })}>
+              <UserCircle2 size={16} strokeWidth={1.9} />
+              <span>Keluar ({account.name})</span>
+            </button>
+          )}
         </div>
       </aside>
-      </div>}
 
-      {section === 'pendapatan' && <section className="fl-card">
-        <h2>Ringkasan Pendapatan Simulasi</h2>
-        <div className="fl-earn-grid">
-          <div className="fl-earn-box"><span>Dana Dilepas (Disetujui)</span><strong>{formatRp(totalReleased)}</strong></div>
-          <div className="fl-earn-box"><span>Tertahan di Escrow Simulasi</span><strong>{formatRp(totalEscrow)}</strong></div>
-        </div>
-      </section>}
-    </main>
+      <div className="tbc-main">
+        <header className="tbc-topbar">
+          <div className="tbc-topbar-left">
+            <span className="fl-live-pill is-live">Live</span>
+            <span className="tbc-topbar-note">
+              {`Terhubung sebagai ${displayName} · Tarif ${formatRp(flProfile.rate)} / fitur`}
+            </span>
+          </div>
+          <div className="tbc-topbar-actions">
+            <Link to="/freelancer/profil" className="tbc-btn tbc-btn-secondary">
+              Profil Jasa
+            </Link>
+          </div>
+        </header>
+
+        <main className="tbc-content">
+          {section === 'proyek' && (
+            <>
+              {joinSuccess && <p role="status" className="tbc-notice-ok">{joinSuccess}</p>}
+              {proofSuccess && <p role="status" className="tbc-notice-ok">{proofSuccess}</p>}
+              {proofError && <p role="alert" className="fl-error-banner">{proofError}</p>}
+
+              {workspaceProjectsQuery.isPending ? (
+                <section className="fl-card">
+                  <p role="status" className="fl-sub">Memuat daftar proyek dari server...</p>
+                </section>
+              ) : workspaceProjectsQuery.isError ? (
+                <section className="fl-card">
+                  <p role="alert" className="fl-error-banner">
+                    {workspaceProjectsQuery.error instanceof Error
+                      ? workspaceProjectsQuery.error.message
+                      : 'Gagal memuat proyek dari server.'}
+                  </p>
+                  <button
+                    type="button"
+                    className="tbc-btn tbc-btn-secondary"
+                    onClick={() => void workspaceProjectsQuery.refetch()}
+                  >
+                    Coba lagi
+                  </button>
+                </section>
+              ) : !activeProject ? (
+                <section className="fl-card">
+                  <h1>Belum ada proyek aktif</h1>
+                  <p className="fl-sub">
+                    Belum ada proyek yang terhubung ke akun Anda. Ambil proyek terbuka atau tunggu undangan dari pelanggan.
+                  </p>
+                  <button
+                    type="button"
+                    className="tbc-btn tbc-btn-primary"
+                    onClick={() => setSection('cari')}
+                  >
+                    Cari Proyek Terbuka
+                  </button>
+                </section>
+              ) : (
+                <>
+                  <div className="fl-project-tabs">
+                    {projects.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={p.id === activeProject.id ? 'active' : ''}
+                        onClick={() => setSelectedProjectId(p.id)}
+                      >
+                        #{p.id} · {p.name}
+                      </button>
+                    ))}
+                  </div>
+
+                  <section className="fl-card">
+                    <div className="fl-stepper" aria-label="Tahap proyek">
+                      {['Kesepakatan', 'Didanai', 'Pengerjaan', 'Tinjauan Klien', 'Selesai'].map((step, idx) => {
+                        const activeStep =
+                          milestoneCount > 0 && doneCount === milestoneCount
+                            ? 4
+                            : activeProject.milestones.some((m) => m.status === 'Menunggu tinjauan')
+                              ? 3
+                              : activeProject.milestones.some((m) => m.status === 'Didanai (simulasi)' || m.status === 'Perlu revisi')
+                                ? 2
+                                : 1
+                        return (
+                          <div key={step} className={`fl-step ${idx < activeStep ? 'done' : idx === activeStep ? 'active' : ''}`}>
+                            <span className="fl-step-dot">{idx < activeStep ? '✓' : idx + 1}</span>
+                            <span className="fl-step-label">{step}</span>
+                          </div>
+                        )
+                      })}
+                    </div>
+                    <small>
+                      Klien: {activeProject.client_name} · Tenggat: {activeProject.deadline} · {activeProject.agreement_version}
+                    </small>
+                    <h1>{activeProject.name}</h1>
+                    <p className="fl-meta">
+                      Nilai: <strong>{formatRp(activeProject.budget + activeProject.approved_addon_value)}</strong>
+                      {activeProject.approved_addon_value > 0 && (
+                        <span> (Awal {formatRp(activeProject.budget)} + Tambahan {formatRp(activeProject.approved_addon_value)})</span>
+                      )}
+                      {' '}· Sisa Revisi: <strong>{remainingRevisions}/{activeProject.revision_quota}</strong>
+                    </p>
+
+                    <div className="fl-progress-wrap">
+                      <small>
+                        Progres Milestone: {milestoneCount > 0 ? `${doneCount}/${milestoneCount} Disetujui (${progressPct}%)` : 'Belum ada milestone'}
+                      </small>
+                      <div className="fl-progress-bar">
+                        <div className="fl-progress-fill" style={{ width: `${progressPct}%` }} />
+                      </div>
+                    </div>
+
+                    <div className="fl-list">
+                      {milestoneCount === 0 ? (
+                        <p className="fl-sub">Proyek ini belum memiliki rincian milestone.</p>
+                      ) : (
+                        activeProject.milestones.map((m, idx) => {
+                          const canSubmit = m.status === 'Didanai (simulasi)' || m.status === 'Perlu revisi'
+                          const draft = proofInputs[m.id] ?? { url: m.evidence_url, note: m.evidence_note }
+                          const isBusy = busyMilestoneId === m.id
+
+                          return (
+                            <div key={m.id} className="fl-item">
+                              <div className="fl-item-head">
+                                <div>
+                                  <strong>{idx + 1}. {m.title}</strong>
+                                  <span> ({formatRp(m.amount)})</span>
+                                </div>
+                                <span className="fl-pill">{m.status}</span>
+                              </div>
+                              {m.deliverable && <small>{m.deliverable}</small>}
+                              {m.evidence_url && (
+                                <small>
+                                  Bukti:{' '}
+                                  <a href={m.evidence_url} target="_blank" rel="noreferrer" className="underline">
+                                    {m.evidence_url}
+                                  </a>
+                                </small>
+                              )}
+                              {m.client_feedback && (
+                                <small><strong>Catatan klien:</strong> {m.client_feedback}</small>
+                              )}
+                              {canSubmit && (
+                                <form className="fl-inline-form" onSubmit={(e) => void handleSubmitProof(e, m.id)}>
+                                  <input
+                                    type="url"
+                                    aria-label={`Tautan bukti untuk ${m.title}`}
+                                    placeholder="https://contoh-bukti-hasil.com"
+                                    value={draft.url}
+                                    onChange={(e) =>
+                                      setProofInputs((prev) => ({
+                                        ...prev,
+                                        [m.id]: { url: e.target.value, note: draft.note },
+                                      }))
+                                    }
+                                    required
+                                  />
+                                  <input
+                                    type="text"
+                                    aria-label={`Catatan bukti untuk ${m.title}`}
+                                    placeholder="Catatan singkat (opsional)"
+                                    value={draft.note}
+                                    onChange={(e) =>
+                                      setProofInputs((prev) => ({
+                                        ...prev,
+                                        [m.id]: { url: draft.url, note: e.target.value },
+                                      }))
+                                    }
+                                  />
+                                  <button type="submit" disabled={isBusy}>
+                                    {isBusy ? 'Mengirim...' : 'Kirim Bukti'}
+                                  </button>
+                                </form>
+                              )}
+                            </div>
+                          )
+                        })
+                      )}
+                    </div>
+                  </section>
+                </>
+              )}
+            </>
+          )}
+
+          {section === 'cari' && (
+            <>
+              <div className="fl-filter-row" role="group" aria-label="Filter kategori proyek">
+                {(['Semua', 'Company Profile', 'Landing Page', 'Web App', 'Toko Online'] as Category[]).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={categoryFilter === cat ? 'active' : ''}
+                    onClick={() => setCategoryFilter(cat)}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+
+              {joinError && <p role="alert" className="fl-error-banner">{joinError}</p>}
+
+              {openProjectsQuery.isPending ? (
+                <p role="status" className="fl-sub">Memuat daftar proyek terbuka...</p>
+              ) : openProjectsQuery.isError ? (
+                <div className="fl-card">
+                  <p role="alert" className="fl-error-banner">
+                    {openProjectsQuery.error instanceof Error
+                      ? openProjectsQuery.error.message
+                      : 'Gagal memuat proyek terbuka.'}
+                  </p>
+                  <button
+                    type="button"
+                    className="tbc-btn tbc-btn-secondary"
+                    onClick={() => void openProjectsQuery.refetch()}
+                  >
+                    Coba lagi
+                  </button>
+                </div>
+              ) : (
+                <div className="fl-open-grid">
+                  {openProjects.map((op) => (
+                    <article key={op.id} className="fl-open-card">
+                      <span className="fl-cat-badge">{op.category}</span>
+                      <h3>{op.name}</h3>
+                      <small>Klien: {op.client_name} · Tenggat: {op.deadline}</small>
+                      <p>{op.scope || 'Ruang lingkup akan dirinci bersama klien melalui chat proyek.'}</p>
+                      <strong>{formatRp(op.budget)} · Jatah {op.revision_quota}x revisi</strong>
+                      <button
+                        type="button"
+                        disabled={busyJoinId === op.id}
+                        onClick={() => void handleTakeProject(op.id, op.name)}
+                      >
+                        {busyJoinId === op.id ? 'Mengambil...' : 'Tinjau & Ambil Proyek'}
+                      </button>
+                    </article>
+                  ))}
+                  {openProjects.length === 0 && (
+                    <p className="fl-sub">Belum ada proyek terbuka untuk kategori ini.</p>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+
+          {section === 'chat' && (
+            <div className="fl-chat-layout">
+              <section className="fl-card fl-chat-main">
+                <div className="fl-chat-head">
+                  <div className="fl-chat-title-group">
+                    <h2>{resolvedApiProjectId !== null ? `Chat Proyek (#${resolvedApiProjectId})` : 'Chat Proyek'}</h2>
+                    <span className="fl-live-pill is-live">Live</span>
+                  </div>
+                  <select
+                    aria-label="Pilih proyek chat server"
+                    disabled={projects.length === 0}
+                    value={resolvedApiProjectId ?? ''}
+                    onChange={(e) => {
+                      setSelectedProjectId(Number(e.target.value))
+                      setAnalyzedMsg(null)
+                    }}
+                  >
+                    {projects.length === 0 ? (
+                      <option value="">Belum ada proyek</option>
+                    ) : (
+                      projects.map((p) => (
+                        <option key={p.id} value={p.id}>#{p.id} · {p.name}</option>
+                      ))
+                    )}
+                  </select>
+                </div>
+
+                {chatError && <p role="alert" className="fl-error-banner">{chatError}</p>}
+                {workspaceProjectsQuery.isError && (
+                  <p role="alert" className="fl-error-banner">
+                    {workspaceProjectsQuery.error instanceof Error
+                      ? workspaceProjectsQuery.error.message
+                      : 'Gagal memuat proyek dari server.'}
+                  </p>
+                )}
+
+                <div className="fl-chat-box" aria-live="polite">
+                  {resolvedApiProjectId === null ? (
+                    <p className="fl-sub">Ambil proyek atau tunggu undangan pelanggan untuk memulai percakapan.</p>
+                  ) : liveMessagesQuery.isError ? (
+                    <p role="alert" className="fl-error-banner">
+                      {liveMessagesQuery.error instanceof Error
+                        ? liveMessagesQuery.error.message
+                        : 'Gagal memuat pesan dari server.'}
+                    </p>
+                  ) : liveMessagesQuery.isPending ? (
+                    <p className="fl-sub">Memuat pesan dari server...</p>
+                  ) : (liveMessagesQuery.data ?? []).length === 0 ? (
+                    <p className="fl-sub">Belum ada pesan pada proyek ini. Tulis pesan pertama di bawah.</p>
+                  ) : (
+                    (liveMessagesQuery.data ?? []).map((msg) => {
+                      const isSelf = msg.sender_id === account?.id
+                      return (
+                        <div key={msg.id} className={`fl-msg ${isSelf ? 'freelancer' : 'klien'}`}>
+                          <p>{msg.body}</p>
+                          <div className="fl-msg-foot">
+                            <small>{isSelf ? `${msg.sender_name} (Anda)` : msg.sender_name} · {formatChatTime(msg.created_at)}</small>
+                            {!isSelf && (
+                              <button type="button" className="fl-analyze-btn" onClick={() => setAnalyzedMsg(msg.body)}>
+                                Analisis AI
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })
+                  )}
+                  <div ref={chatEndRef} />
+                </div>
+
+                <form className="fl-inline-form" onSubmit={(e) => void sendMessage(e)}>
+                  <input
+                    aria-label="Tulis balasan ke pelanggan"
+                    placeholder="Tulis balasan ke pelanggan..."
+                    disabled={resolvedApiProjectId === null}
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    required
+                  />
+                  <button type="submit" disabled={resolvedApiProjectId === null || sendLiveMessage.isPending}>
+                    {sendLiveMessage.isPending ? 'Mengirim...' : 'Kirim'}
+                  </button>
+                </form>
+              </section>
+
+              <aside className="fl-card fl-ai-panel" aria-label="Panel Analisis AI dan Penawaran">
+                <div className="fl-ai-panel-head">
+                  <h3>Analisis AI &amp; Penawaran</h3>
+                  <span className="fl-pill">Human-in-the-loop</span>
+                </div>
+                {analyzedMsg ? (
+                  <div className="fl-ai-box">
+                    <strong>Hasil Klasifikasi Permintaan</strong>
+                    <p className="fl-sub">Pesan: “{analyzedMsg}”</p>
+                    <ul>
+                      <li>Ganti warna &amp; huruf: <b>Revisi</b> (Masuk jatah revisi)</li>
+                      <li>Dashboard admin &amp; pembayaran online: <b>Pekerjaan Tambahan</b> (Estimasi: {formatRp(flProfile.rate * 2)})</li>
+                    </ul>
+                    <button type="button" className="fl-ai-close" onClick={() => setAnalyzedMsg(null)}>Tutup Analisis</button>
+                  </div>
+                ) : (
+                  <p className="fl-sub">Klik tombol <b>Analisis AI</b> pada pesan pelanggan untuk melihat klasifikasi revisi vs pekerjaan tambahan.</p>
+                )}
+                <div className="fl-offer-box">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4>Penawaran Tambahan {activeProject ? `(v${activeProject.offer_version})` : ''}</h4>
+                    {activeProject && (
+                      <span className="fl-pill">{activeProject.offer_status}</span>
+                    )}
+                  </div>
+                  <p className="fl-sub">
+                    Tarif dasar Anda: <strong>{formatRp(flProfile.rate)}</strong> / fitur. Tersinkronisasi langsung dengan Chat &amp; Penawaran pelanggan.
+                  </p>
+
+                  {offerFeedback && <p role="status" className="tbc-notice-ok">{offerFeedback}</p>}
+                  {offerError && <p role="alert" className="fl-error-banner">{offerError}</p>}
+
+                  {!activeProject ? (
+                    <p className="fl-sub">Pilih atau ambil proyek terlebih dahulu untuk menyusun penawaran tambahan.</p>
+                  ) : (
+                    <>
+                      {activeProject.offer_items.length === 0 ? (
+                        <p className="fl-sub">Belum ada item penawaran tambahan pada proyek ini.</p>
+                      ) : (
+                        activeProject.offer_items.map((item) => {
+                          const canDelete =
+                            activeProject.offer_status === 'Menunggu persetujuan Anda' ||
+                            activeProject.offer_status === 'Belum ada penawaran'
+                          return (
+                            <div key={item.id} className="fl-offer-row">
+                              <div>
+                                <span>{item.label}</span>
+                                <small className="block text-[11.5px] text-[#475569]">
+                                  {item.clause_ref} · {item.selected ? 'Dipilih klien' : 'Tidak dipilih'}
+                                </small>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <strong>{formatRp(item.price)}</strong>
+                                {canDelete && (
+                                  <button
+                                    type="button"
+                                    className="fl-ai-close"
+                                    disabled={deleteOfferMut.isPending}
+                                    onClick={() => void handleDeleteOffer(item.id)}
+                                  >
+                                    Hapus
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          )
+                        })
+                      )}
+
+                      <div className="fl-offer-total">
+                        <span>Total terpilih ({activeProject.offer_items.filter((i) => i.selected).length} fitur)</span>
+                        <strong>
+                          {formatRp(
+                            activeProject.offer_items
+                              .filter((i) => i.selected)
+                              .reduce((sum, i) => sum + i.price, 0),
+                          )}
+                        </strong>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 pt-2">
+                        <button
+                          type="button"
+                          className="tbc-btn tbc-btn-secondary"
+                          disabled={createOfferMut.isPending}
+                          onClick={() =>
+                            void handleAddOffer({
+                              label: 'Dashboard Admin',
+                              clauseRef: 'Klausul 2',
+                              reason: 'Modul admin di luar ruang lingkup awal.',
+                              price: flProfile.rate,
+                            })
+                          }
+                        >
+                          + Dashboard Admin ({formatRp(flProfile.rate)})
+                        </button>
+                        <button
+                          type="button"
+                          className="tbc-btn tbc-btn-secondary"
+                          disabled={createOfferMut.isPending}
+                          onClick={() =>
+                            void handleAddOffer({
+                              label: 'Pembayaran Online',
+                              clauseRef: 'Klausul 2',
+                              reason: 'Integrasi gateway pembayaran di luar paket awal.',
+                              price: Math.round(flProfile.rate * 1.5),
+                            })
+                          }
+                        >
+                          + Pembayaran ({formatRp(Math.round(flProfile.rate * 1.5))})
+                        </button>
+                      </div>
+
+                      <form
+                        className="grid gap-2 pt-3"
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          void handleAddOffer()
+                        }}
+                      >
+                        <input
+                          className="tbc-input"
+                          aria-label="Nama fitur tambahan"
+                          placeholder="Nama fitur tambahan..."
+                          value={offerLabel}
+                          onChange={(e) => setOfferLabel(e.target.value)}
+                          maxLength={160}
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            className="tbc-input"
+                            aria-label="Rujukan klausul"
+                            placeholder="Klausul 2"
+                            value={offerClause}
+                            onChange={(e) => setOfferClause(e.target.value)}
+                            maxLength={40}
+                          />
+                          <input
+                            className="tbc-input"
+                            aria-label="Harga tambahan dalam rupiah"
+                            inputMode="numeric"
+                            placeholder={`Harga (mis. ${flProfile.rate})`}
+                            value={offerPrice}
+                            onChange={(e) => setOfferPrice(e.target.value)}
+                          />
+                        </div>
+                        <input
+                          className="tbc-input"
+                          aria-label="Alasan singkat"
+                          placeholder="Alasan / rujukan singkat (opsional)"
+                          value={offerReason}
+                          onChange={(e) => setOfferReason(e.target.value)}
+                          maxLength={500}
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="submit"
+                            className="tbc-btn tbc-btn-cobalt"
+                            disabled={createOfferMut.isPending}
+                          >
+                            {createOfferMut.isPending ? 'Menyimpan...' : 'Tambah ke penawaran'}
+                          </button>
+                          <button
+                            type="button"
+                            className="tbc-btn tbc-btn-secondary"
+                            onClick={() => setPdfOpen(true)}
+                          >
+                            Pratinjau PDF
+                          </button>
+                        </div>
+                      </form>
+                    </>
+                  )}
+                </div>
+              </aside>
+            </div>
+          )}
+
+          {section === 'pendapatan' && (
+            <section className="fl-card">
+              <h2>Ringkasan Pendapatan Simulasi</h2>
+              <p className="fl-sub">Dihitung langsung dari milestone proyek aktif akun Anda (bukan dana riil).</p>
+              <div className="fl-earn-grid">
+                <div className="fl-earn-box"><span>Dana Dilepas (Disetujui)</span><strong>{formatRp(totalReleased)}</strong></div>
+                <div className="fl-earn-box"><span>Tertahan di Escrow Simulasi</span><strong>{formatRp(totalEscrow)}</strong></div>
+              </div>
+            </section>
+          )}
+        </main>
+      </div>
+
+      {pdfOpen && activeProject && (
+        <ProjectPdfModal project={activeProject} onClose={() => setPdfOpen(false)} />
+      )}
     </div>
-  </div>
+  )
 }

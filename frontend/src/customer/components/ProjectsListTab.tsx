@@ -5,6 +5,9 @@ import type { CustomerProjectState } from '../types'
 type Props = {
   projects: CustomerProjectState[]
   activeProjectId: string
+  isLoading?: boolean
+  errorMessage?: string | null
+  onRetry?: () => void
   onOpenProject: (projectId: string) => void
   onCreateNewClick: () => void
 }
@@ -23,14 +26,17 @@ function getProjectStageText(project: CustomerProjectState): { label: string; cl
   if (project.milestones.some((m) => m.status === 'Sengketa terbuka')) {
     return { label: 'Sengketa terbuka', cls: 'tbc-status tbc-status-danger' }
   }
-  if (project.offerStatus === 'Menunggu persetujuan Anda') {
-    return { label: 'Penawaran baru', cls: 'tbc-status tbc-status-warn' }
-  }
   if (project.milestones.some((m) => m.status === 'Menunggu tinjauan')) {
     return { label: 'Menunggu tinjauan', cls: 'tbc-status tbc-status-warn' }
   }
+  if (project.milestones.some((m) => m.status === 'Perlu revisi')) {
+    return { label: 'Perlu revisi', cls: 'tbc-status tbc-status-warn' }
+  }
   if (project.milestones.some((m) => m.status === 'Didanai (simulasi)')) {
     return { label: 'Sedang dikerjakan', cls: 'tbc-status tbc-status-info' }
+  }
+  if (project.milestones.length === 0) {
+    return { label: 'Proyek chat', cls: 'tbc-status tbc-status-muted' }
   }
   return { label: 'Menunggu pendanaan', cls: 'tbc-status tbc-status-muted' }
 }
@@ -38,6 +44,9 @@ function getProjectStageText(project: CustomerProjectState): { label: string; cl
 export default function ProjectsListTab({
   projects,
   activeProjectId,
+  isLoading = false,
+  errorMessage = null,
+  onRetry,
   onOpenProject,
   onCreateNewClick,
 }: Props) {
@@ -54,7 +63,7 @@ export default function ProjectsListTab({
       <div className="tbc-surface-head">
         <div>
           <h2 id="projects-list-heading">Daftar proyek Anda ({projects.length})</h2>
-          <p>Setiap proyek memiliki ruang chat, penawaran, dan milestone yang terpisah.</p>
+          <p>Data diambil langsung dari server. Setiap proyek memiliki ruang chat dan milestone terpisah.</p>
         </div>
 
         <div className="tbc-list-toolbar">
@@ -82,9 +91,31 @@ export default function ProjectsListTab({
         </div>
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="tbc-surface-pad text-[13px] text-[#475569]">
-          Belum ada proyek pada filter ini.
+      {isLoading ? (
+        <div role="status" className="tbc-surface-pad text-[13px] text-[#475569]">
+          Memuat daftar proyek dari server...
+        </div>
+      ) : errorMessage ? (
+        <div role="alert" className="tbc-surface-pad grid gap-2.5 justify-items-start">
+          <p className="m-0 text-[13px] font-semibold text-[#a11d12]">{errorMessage}</p>
+          {onRetry && (
+            <button type="button" className="tbc-btn tbc-btn-secondary" onClick={onRetry}>
+              Coba lagi
+            </button>
+          )}
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="tbc-surface-pad grid gap-3 justify-items-start text-[13px] text-[#475569]">
+          <p className="m-0">
+            {projects.length === 0
+              ? 'Belum ada proyek pada akun ini. Buat proyek pertama Anda untuk mulai mengundang freelancer.'
+              : 'Belum ada proyek pada filter ini.'}
+          </p>
+          {projects.length === 0 && (
+            <button type="button" className="tbc-btn tbc-btn-primary" onClick={onCreateNewClick}>
+              Buat proyek pertama
+            </button>
+          )}
         </div>
       ) : (
         <div>
@@ -103,7 +134,7 @@ export default function ProjectsListTab({
               >
                 <div className="tbc-project-row-info">
                   <div className="tbc-project-row-meta">
-                    <span className="tbc-project-id">{proj.id}</span>
+                    <span className="tbc-project-id">#{proj.id}</span>
                     <span className={stage.cls}>{stage.label}</span>
                     {isActive && <span className="tbc-status tbc-status-info">Sedang dibuka</span>}
                   </div>
@@ -116,7 +147,7 @@ export default function ProjectsListTab({
                 <div className="tbc-project-row-progress">
                   <div className="tbc-mini-prog-top">
                     <span>Progres milestone</span>
-                    <strong>{doneCount}/{totalCount} selesai</strong>
+                    <strong>{totalCount > 0 ? `${doneCount}/${totalCount} selesai` : 'Belum ada tahap'}</strong>
                   </div>
                   <div className="tbc-mini-bar" aria-hidden="true">
                     <div className="tbc-mini-bar-fill" style={{ width: `${pct}%` }} />

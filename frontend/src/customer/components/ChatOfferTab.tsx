@@ -4,11 +4,11 @@ import { useProfile } from '../../accounts'
 import {
   formatChatTime,
   useCreateProject,
-  useInviteFreelancer,
   useMyProjects,
   useProjectMessages,
   useSendProjectMessage,
 } from '../../lib/chatApi'
+import { useFreelancers, useInviteFreelancerById } from '../../lib/workspaceApi'
 import {
   calculateSelectedOfferTotal,
   detectAmbiguousPhrases,
@@ -18,10 +18,13 @@ import type { CustomerProjectState } from '../types'
 
 type Props = {
   project: CustomerProjectState
+  rawOfferStatus?: string
+  offerBusy?: boolean
+  onSelectProjectId?: (projectId: number) => void
   onSendMessage: (text: string) => void
-  onToggleOfferItem: (id: string) => void
-  onApproveOffer: () => void
-  onRejectOffer: () => void
+  onToggleOfferItem: (id: string, nextSelected: boolean) => Promise<void>
+  onApproveOffer: () => Promise<void>
+  onRejectOffer: () => Promise<void>
   onOpenPdfPreview: () => void
 }
 
@@ -45,6 +48,9 @@ function formatDateGroup(iso: string): string {
 
 export default function ChatOfferTab({
   project,
+  rawOfferStatus,
+  offerBusy = false,
+  onSelectProjectId,
   onSendMessage,
   onToggleOfferItem,
   onApproveOffer,
@@ -54,9 +60,8 @@ export default function ChatOfferTab({
   const [composer, setComposer] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const [feedback, setFeedback] = useState('')
-  const [selectedApiProjectId, setSelectedApiProjectId] = useState<number | null>(null)
   const [newProjName, setNewProjName] = useState('')
-  const [inviteEmail, setInviteEmail] = useState('')
+  const [selectedFreelancerId, setSelectedFreelancerId] = useState('')
   const chatEndRef = useRef<HTMLDivElement>(null)
 
   const { data: account } = useProfile()
@@ -66,12 +71,29 @@ export default function ChatOfferTab({
   const apiProjectsQuery = useMyProjects(isLoggedIn)
   const apiProjects = apiProjectsQuery.data ?? []
 
-  const liveProjectId = isLoggedIn ? (selectedApiProjectId ?? apiProjects[0]?.id ?? null) : null
+  const parsedPropId = Number(project.id)
+  const liveProjectId = isLoggedIn && Number.isFinite(parsedPropId) && parsedPropId > 0
+    ? parsedPropId
+    : isLoggedIn
+      ? (apiProjects[0]?.id ?? null)
+      : null
   const activeApiProject = apiProjects.find((p) => p.id === liveProjectId) ?? null
   const liveMessagesQuery = useProjectMessages(liveProjectId)
   const sendLiveMessage = useSendProjectMessage()
   const createProject = useCreateProject()
-  const inviteFreelancer = useInviteFreelancer()
+  const inviteFreelancerById = useInviteFreelancerById()
+  const freelancersQuery = useFreelancers(
+    isLoggedIn && isCustomerAccount && liveProjectId !== null,
+    { projectId: liveProjectId },
+  )
+  const freelancers = freelancersQuery.data ?? []
+  const availableFreelancers = freelancers.filter((f) => !f.invited)
+  const effectiveFreelancerId =
+    availableFreelancers.some((f) => String(f.user_id) === selectedFreelancerId)
+      ? selectedFreelancerId
+      : availableFreelancers[0]
+        ? String(availableFreelancers[0].user_id)
+        : ''
 
   const usingLiveChat = isLoggedIn && liveProjectId !== null
   const displayMessages = usingLiveChat
@@ -99,9 +121,11 @@ export default function ChatOfferTab({
         ambiguousPhrases: m.ambiguousPhrases,
       }))
 
+  const effectiveOfferStatus = rawOfferStatus ?? project.offerStatus
+  const hasOffers = project.offerItems.length > 0
   const selectedTotal = calculateSelectedOfferTotal(project.offerItems)
   const selectedCount = project.offerItems.filter((i) => i.selected).length
-  const offerLocked = project.offerStatus !== 'Menunggu persetujuan Anda'
+  const offerLocked = !hasOffers || effectiveOfferStatus !== 'Menunggu persetujuan Anda'
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -144,9 +168,9 @@ export default function ChatOfferTab({
     setErrorMsg('')
     try {
       const created = await createProject.mutateAsync(clean)
-      setSelectedApiProjectId(created.id)
+      onSelectProjectId?.(created.id)
       setNewProjName('')
-      setFeedback(`Proyek #${created.id} dibuat. Undang freelancer lewat email untuk mulai chat.`)
+      setFeedback(`Proyek #${created.id} dibuat. Pilih freelancer dari daftar lalu klik Undang untuk mulai chat.`)
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat proyek.')
     }
@@ -154,28 +178,71 @@ export default function ChatOfferTab({
 
   async function handleInvite(event: FormEvent) {
     event.preventDefault()
-    if (!liveProjectId || !inviteEmail.trim()) return
+    if (!liveProjectId || !effectiveFreelancerId) return
+    const target = availableFreelancers.find((f) => String(f.user_id) === effectiveFreelancerId)
     setErrorMsg('')
+    setFeedback('')
     try {
-      await inviteFreelancer.mutateAsync({ projectId: liveProjectId, email: inviteEmail.trim() })
-      setInviteEmail('')
-      setFeedback('Freelancer berhasil ditambahkan ke proyek chat ini.')
+      await inviteFreelancerById.mutateAsync({
+        projectId: liveProjectId,
+        freelancerId: Number(effectiveFreelancerId),
+      })
+      setSelectedFreelancerId('')
+      setFeedback(
+        `${target?.display_name ?? 'Freelancer'} berhasil ditambahkan ke proyek chat ini.`,
+      )
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal mengundang freelancer.')
     }
   }
 
-  function handleApprove() {
+  async function handleToggle(id: string, nextSelected: boolean) {
+    setErrorMsg('')
+    try {
+      await onToggleOfferItem(id, nextSelected)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal memperbarui pilihan fitur.')
+    }
+  }
+
+  async function handleApprove() {
     if (selectedCount === 0) {
       setErrorMsg('Pilih minimal satu fitur tambahan, atau tekan Tolak.')
       return
     }
     setErrorMsg('')
-    onApproveOffer()
-    setFeedback(
-      `Persetujuan dicatat untuk ${selectedCount} fitur tambahan (${formatRupiah(selectedTotal)}). Nilai proyek menjadi ${formatRupiah(project.baseValue + selectedTotal)}.`,
-    )
+    setFeedback('')
+    try {
+      await onApproveOffer()
+      setFeedback(
+        `Persetujuan tersimpan untuk ${selectedCount} fitur tambahan (${formatRupiah(selectedTotal)}). Nilai proyek menjadi ${formatRupiah(project.baseValue + selectedTotal)}.`,
+      )
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyetujui penawaran.')
+    }
   }
+
+  async function handleReject() {
+    setErrorMsg('')
+    setFeedback('')
+    try {
+      await onRejectOffer()
+      setFeedback(
+        `Penawaran tambahan ditolak. Nilai proyek tetap ${formatRupiah(project.baseValue + project.approvedAddonValue)}.`,
+      )
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal menolak penawaran.')
+    }
+  }
+
+  const offerBadgeClass =
+    effectiveOfferStatus === 'Menunggu persetujuan Anda'
+      ? 'tbc-status tbc-status-warn'
+      : effectiveOfferStatus === 'Ditolak'
+        ? 'tbc-status tbc-status-danger'
+        : effectiveOfferStatus === 'Belum ada penawaran'
+          ? 'tbc-status tbc-status-muted'
+          : 'tbc-status tbc-status-ok'
 
   return (
     <div className="grid gap-4">
@@ -190,8 +257,8 @@ export default function ChatOfferTab({
               <select
                 className="tbc-switcher-select tbc-live-select"
                 aria-label="Pilih proyek chat server"
-                value={selectedApiProjectId ?? ''}
-                onChange={(e) => setSelectedApiProjectId(Number(e.target.value))}
+                value={liveProjectId ?? ''}
+                onChange={(e) => onSelectProjectId?.(Number(e.target.value))}
               >
                 {apiProjects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -220,18 +287,59 @@ export default function ChatOfferTab({
                 </button>
               </form>
               {liveProjectId !== null && (
-                <form className="tbc-live-inline" onSubmit={handleInvite}>
-                  <input
-                    className="tbc-input tbc-input-sm"
-                    type="email"
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    placeholder="Email freelancer..."
-                  />
-                  <button type="submit" className="tbc-btn tbc-btn-cobalt" disabled={inviteFreelancer.isPending}>
-                    Undang
-                  </button>
-                </form>
+                freelancersQuery.isError ? (
+                  <div className="tbc-live-inline" role="alert">
+                    <span className="text-[12px] font-semibold text-[#a11d12]">
+                      Gagal memuat daftar freelancer.
+                    </span>
+                    <button
+                      type="button"
+                      className="tbc-btn tbc-btn-secondary"
+                      onClick={() => void freelancersQuery.refetch()}
+                    >
+                      Coba lagi
+                    </button>
+                  </div>
+                ) : (
+                  <form className="tbc-live-inline" onSubmit={handleInvite}>
+                    <select
+                      className="tbc-switcher-select tbc-live-select"
+                      aria-label="Pilih freelancer untuk diundang"
+                      disabled={
+                        freelancersQuery.isPending ||
+                        availableFreelancers.length === 0 ||
+                        inviteFreelancerById.isPending
+                      }
+                      value={effectiveFreelancerId}
+                      onChange={(e) => setSelectedFreelancerId(e.target.value)}
+                    >
+                      {freelancersQuery.isPending ? (
+                        <option value="">Memuat freelancer...</option>
+                      ) : freelancers.length === 0 ? (
+                        <option value="">Belum ada freelancer terdaftar</option>
+                      ) : availableFreelancers.length === 0 ? (
+                        <option value="">Semua freelancer sudah tergabung</option>
+                      ) : (
+                        availableFreelancers.map((f) => (
+                          <option key={f.user_id} value={String(f.user_id)}>
+                            {f.display_name} · {formatRupiah(f.rate)}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                    <button
+                      type="submit"
+                      className="tbc-btn tbc-btn-cobalt"
+                      disabled={
+                        freelancersQuery.isPending ||
+                        !effectiveFreelancerId ||
+                        inviteFreelancerById.isPending
+                      }
+                    >
+                      {inviteFreelancerById.isPending ? 'Mengundang...' : 'Undang'}
+                    </button>
+                  </form>
+                )
               )}
             </div>
           ) : (
@@ -250,7 +358,7 @@ export default function ChatOfferTab({
           <div className="tbc-live-bar-left">
             <span className="tbc-status tbc-status-muted">Simulasi lokal</span>
             <span className="text-[12.5px] text-[#475569]">
-              Masuk untuk mengaktifkan chat live antar akun pelanggan & freelancer.
+              Masuk untuk mengaktifkan chat live antar akun pelanggan &amp; freelancer.
             </span>
           </div>
           <Link to="/login" className="tbc-btn tbc-btn-secondary">
@@ -363,25 +471,21 @@ export default function ChatOfferTab({
           <div className="tbc-surface-head tbc-head-aligned">
             <div className="tbc-head-row">
               <h2 id="offer-heading">Penawaran tambahan (v{project.offerVersion})</h2>
-              <span
-                className={
-                  project.offerStatus === 'Menunggu persetujuan Anda'
-                    ? 'tbc-status tbc-status-warn'
-                    : project.offerStatus === 'Ditolak'
-                      ? 'tbc-status tbc-status-danger'
-                      : 'tbc-status tbc-status-ok'
-                }
-              >
-                {project.offerStatus === 'Menunggu persetujuan Anda' ? 'Menunggu' : project.offerStatus}
+              <span className={offerBadgeClass}>
+                {effectiveOfferStatus === 'Menunggu persetujuan Anda'
+                  ? 'Menunggu'
+                  : effectiveOfferStatus === 'Belum ada penawaran'
+                    ? 'Kosong'
+                    : effectiveOfferStatus}
               </span>
             </div>
-            <p>Pilih fitur tambahan yang ingin Anda setujui.</p>
+            <p>Tersinkronisasi langsung dengan panel penawaran freelancer.</p>
           </div>
 
           <div className="tbc-ledger-list tbc-grow">
-            {project.offerItems.length === 0 ? (
+            {!hasOffers ? (
               <div className="tbc-surface-pad text-[13px] text-[#475569]">
-                Belum ada penawaran tambahan untuk proyek ini.
+                Belum ada penawaran tambahan dari freelancer untuk proyek ini.
               </div>
             ) : (
               project.offerItems.map((item) => (
@@ -394,8 +498,8 @@ export default function ChatOfferTab({
                       <input
                         type="checkbox"
                         checked={item.selected}
-                        disabled={offerLocked}
-                        onChange={() => onToggleOfferItem(item.id)}
+                        disabled={offerLocked || offerBusy}
+                        onChange={() => void handleToggle(item.id, !item.selected)}
                         className="h-4 w-4 accent-[#0b5b98]"
                       />
                       <span className="tbc-offer-title">{item.label}</span>
@@ -406,7 +510,7 @@ export default function ChatOfferTab({
                   </div>
                   <p className="tbc-offer-desc">
                     <span className="tbc-inline-clause">{item.clauseRef}</span>
-                    {item.reason}
+                    {item.reason || 'Penambahan fitur di luar ruang lingkup awal.'}
                   </p>
                 </div>
               ))
@@ -426,8 +530,13 @@ export default function ChatOfferTab({
             </div>
             <div className="tbc-offer-actions">
               {!offerLocked && (
-                <button type="button" className="tbc-btn tbc-btn-primary tbc-btn-full" onClick={handleApprove}>
-                  Setujui pilihan ini
+                <button
+                  type="button"
+                  disabled={offerBusy}
+                  className="tbc-btn tbc-btn-primary tbc-btn-full"
+                  onClick={() => void handleApprove()}
+                >
+                  {offerBusy ? 'Menyimpan...' : 'Setujui pilihan ini'}
                 </button>
               )}
               <div className={offerLocked ? 'tbc-offer-secondary-single' : 'tbc-offer-secondary'}>
@@ -437,12 +546,9 @@ export default function ChatOfferTab({
                 {!offerLocked && (
                   <button
                     type="button"
+                    disabled={offerBusy}
                     className="tbc-btn tbc-btn-danger"
-                    onClick={() => {
-                      onRejectOffer()
-                      setErrorMsg('')
-                      setFeedback('Penawaran tambahan ditolak. Nilai proyek tetap Rp2.000.000.')
-                    }}
+                    onClick={() => void handleReject()}
                   >
                     Tolak
                   </button>

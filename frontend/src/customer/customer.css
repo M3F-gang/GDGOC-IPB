@@ -599,6 +599,7 @@
 .tbc-live-select {
   width: auto;
   min-width: 190px;
+  max-width: 100%;
 }
 
 .tbc-live-actions {
@@ -611,6 +612,7 @@
 .tbc-live-inline {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -1665,11 +1667,56 @@
   .tbc-project-switcher {
     display: none;
   }
+
+  .tbc-card-flex {
+    min-height: 0;
+  }
+
+  .tbc-head-aligned {
+    min-height: 0;
+  }
 }
 
 @media (max-width: 640px) {
-  .tbc-btn {
+  .tbc-btn,
+  .tbc-btn-quiet {
     min-height: 44px;
+  }
+
+  .tbc-live-bar-left,
+  .tbc-live-actions,
+  .tbc-live-inline {
+    width: 100%;
+  }
+
+  .tbc-live-select {
+    min-width: 0;
+    flex: 1 1 160px;
+    width: 100%;
+  }
+
+  .tbc-input-sm {
+    min-height: 44px;
+    width: 100%;
+    flex: 1 1 160px;
+    font-size: 16px;
+  }
+
+  .tbc-modal-backdrop {
+    padding: 12px;
+  }
+
+  .tbc-modal {
+    padding: 16px;
+    gap: 14px;
+  }
+
+  .tbc-preview-2col {
+    grid-template-columns: 1fr;
+  }
+
+  .tbc-profile-photo-ctl {
+    flex-wrap: wrap;
   }
 
   .tbc-metrics {

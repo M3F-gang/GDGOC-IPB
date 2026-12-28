@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   CheckSquare,
   FileCheck2,
   FilePlus2,
   FolderKanban,
   Home,
+  LogOut,
   MessageSquareText,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
   RotateCcw,
   ScanEye,
   User,
@@ -15,11 +17,27 @@ import {
   UserSearch,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useAccountAction, useProfile } from '../accounts'
+import {
+  toCandidateProfile,
+  toCustomerProjectState,
+  useApproveMilestone,
+  useApproveOffer,
+  useCreateWorkspaceProject,
+  useDisputeMilestone,
+  useFreelancers,
+  useFundMilestone,
+  useInviteFreelancerById,
+  useRejectOffer,
+  useRemoveFreelancerMember,
+  useRequestMilestoneRevision,
+  useToggleOfferSelection,
+  useWorkspaceProjects,
+  type FreelancerDirectoryItem,
+} from '../lib/workspaceApi'
+import ProjectPdfModal from '../components/workspace/ProjectPdfModal'
 import {
   answerFromProgressNotes,
-  calculateSelectedOfferTotal,
-  createProjectFromDraft,
-  detectAmbiguousPhrases,
   formatRupiah,
   INITIAL_WORKSPACE_STATE,
 } from './data'
@@ -34,11 +52,11 @@ import type {
   CustomerProfile,
   CustomerProjectState,
   CustomerTab,
-  CustomerWorkspaceState,
+  ObserverAnswer,
 } from './types'
 import './customer.css'
 
-const STORAGE_KEY = 'trustbridge-customer-workspace-v2'
+const PROFILE_STORAGE_KEY = 'trustbridge-customer-profile-v1'
 const NOTICE_KEY = 'trustbridge-customer-ai-notice-seen'
 const SIDEBAR_KEY = 'trustbridge-customer-sidebar-open'
 
@@ -53,13 +71,13 @@ const GLOBAL_NAV: NavEntry[] = [
   {
     id: 'daftar',
     label: 'Proyek Saya',
-    subtitle: 'Kelola seluruh proyek aktif dan selesai milik Anda dalam satu daftar.',
+    subtitle: 'Kelola seluruh proyek aktif dan selesai milik Anda langsung dari server.',
     icon: FolderKanban,
   },
   {
     id: 'kandidat',
     label: 'Cari Kandidat',
-    subtitle: 'Cocokkan kebutuhan website dengan profil fiktif beserta alasannya.',
+    subtitle: 'Temukan freelancer terdaftar beserta keahlian dan tarif dasarnya.',
     icon: UserSearch,
   },
   {
@@ -99,26 +117,16 @@ const PROJECT_NAV: NavEntry[] = [
 
 const ALL_NAV = [...GLOBAL_NAV, ...PROJECT_NAV]
 
-function loadInitialWorkspace(): CustomerWorkspaceState {
+function loadSavedProfile(): CustomerProfile {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return INITIAL_WORKSPACE_STATE
-    const parsed = JSON.parse(raw) as Partial<CustomerWorkspaceState>
-    if (!parsed.projects || parsed.projects.length === 0) return INITIAL_WORKSPACE_STATE
-    const validActive = parsed.projects.some((p) => p.id === parsed.activeProjectId)
-      ? parsed.activeProjectId!
-      : parsed.projects[0].id
+    const raw = window.localStorage.getItem(PROFILE_STORAGE_KEY)
+    if (!raw) return INITIAL_WORKSPACE_STATE.profile
     return {
-      activeProjectId: validActive,
-      projects: parsed.projects,
-      candidates: parsed.candidates ?? INITIAL_WORKSPACE_STATE.candidates,
-      profile: {
-        ...INITIAL_WORKSPACE_STATE.profile,
-        ...(parsed.profile ?? {}),
-      },
+      ...INITIAL_WORKSPACE_STATE.profile,
+      ...(JSON.parse(raw) as Partial<CustomerProfile>),
     }
   } catch {
-    return INITIAL_WORKSPACE_STATE
+    return INITIAL_WORKSPACE_STATE.profile
   }
 }
 
@@ -128,9 +136,18 @@ function formatNowShort(): string {
 }
 
 export default function CustomerPage() {
+  const { data: account } = useProfile()
+  const accountAction = useAccountAction()
+  const isLoggedIn = Boolean(account)
+
   const [activeTab, setActiveTab] = useState<CustomerTab>('daftar')
-  const [workspace, setWorkspace] = useState<CustomerWorkspaceState>(loadInitialWorkspace)
+  const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null)
+  const [candidateFilters, setCandidateFilters] = useState({ q: '', maxRate: 0 })
+  const [observerByProject, setObserverByProject] = useState<Record<string, ObserverAnswer[]>>({})
+  const [savedProfile, setSavedProfile] = useState<CustomerProfile>(loadSavedProfile)
   const [pdfOpen, setPdfOpen] = useState(false)
+  const [busyMilestoneId, setBusyMilestoneId] = useState<string | null>(null)
+  const [busyUserId, setBusyUserId] = useState<number | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     try {
       return window.localStorage.getItem(SIDEBAR_KEY) !== '0'
@@ -146,17 +163,49 @@ export default function CustomerPage() {
     }
   })
 
+  const projectsQuery = useWorkspaceProjects(isLoggedIn)
+  const rawProjects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data])
+
+  const activeApiProject = useMemo(() => {
+    if (rawProjects.length === 0) return null
+    if (selectedProjectId !== null) {
+      return rawProjects.find((p) => p.id === selectedProjectId) ?? rawProjects[0]
+    }
+    return rawProjects[0]
+  }, [rawProjects, selectedProjectId])
+
+  const activeApiProjectId = activeApiProject?.id ?? null
+
+  const freelancersQuery = useFreelancers(isLoggedIn, {
+    projectId: activeApiProjectId,
+    q: candidateFilters.q,
+    maxRate: candidateFilters.maxRate,
+  })
+  const rawFreelancers = useMemo(() => freelancersQuery.data ?? [], [freelancersQuery.data])
+
+  const createProjectMut = useCreateWorkspaceProject()
+  const inviteMut = useInviteFreelancerById()
+  const removeMemberMut = useRemoveFreelancerMember()
+  const fundMut = useFundMilestone()
+  const approveMut = useApproveMilestone()
+  const revisionMut = useRequestMilestoneRevision()
+  const disputeMut = useDisputeMilestone()
+  const toggleOfferMut = useToggleOfferSelection()
+  const approveOfferMut = useApproveOffer()
+  const rejectOfferMut = useRejectOffer()
+  const offerBusy = toggleOfferMut.isPending || approveOfferMut.isPending || rejectOfferMut.isPending
+
   useEffect(() => {
     document.title = 'Workspace Pelanggan | TrustBridge'
   }, [])
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace))
+      window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(savedProfile))
     } catch {
       // Abaikan jika localStorage diblokir browser.
     }
-  }, [workspace])
+  }, [savedProfile])
 
   useEffect(() => {
     if (!pdfOpen && !noticeOpen) return
@@ -190,263 +239,213 @@ export default function CustomerPage() {
     })
   }
 
-  const activeProjectRaw =
-    workspace.projects.find((p) => p.id === workspace.activeProjectId) ??
-    workspace.projects[0]
+  const effectiveProfile: CustomerProfile = useMemo(() => {
+    if (!account) return savedProfile
+    return {
+      ...savedProfile,
+      displayName:
+        savedProfile.displayName && savedProfile.displayName !== INITIAL_WORKSPACE_STATE.profile.displayName
+          ? savedProfile.displayName
+          : account.name,
+      email: savedProfile.email || account.email,
+    }
+  }, [account, savedProfile])
 
-  const project: CustomerProjectState = {
-    ...activeProjectRaw,
-    candidates: workspace.candidates,
-    profile: workspace.profile,
-  }
+  const mappedCandidates = useMemo(
+    () => rawFreelancers.map(toCandidateProfile),
+    [rawFreelancers],
+  )
 
-  function updateActiveProject(updater: (prev: CustomerProjectState) => CustomerProjectState) {
-    setWorkspace((prev) => ({
-      ...prev,
-      projects: prev.projects.map((p) =>
-        p.id === prev.activeProjectId ? updater(p) : p,
-      ),
-    }))
-  }
+  const mappedProjects: CustomerProjectState[] = useMemo(
+    () =>
+      rawProjects.map((p) => {
+        const adapted = toCustomerProjectState(p, mappedCandidates, effectiveProfile)
+        adapted.observerHistory = observerByProject[adapted.id] ?? []
+        return adapted
+      }),
+    [effectiveProfile, mappedCandidates, observerByProject, rawProjects],
+  )
 
-  const totalApprovedValue = project.baseValue + project.approvedAddonValue
-  const remainingRevisions = Math.max(0, project.revisionQuota - project.revisionsUsed)
-  const selectedOfferTotal = calculateSelectedOfferTotal(project.offerItems)
-  const pendingReviewCount = project.milestones.filter((m) => m.status === 'Menunggu tinjauan').length
+  const activeProject = useMemo(() => {
+    if (mappedProjects.length === 0) return null
+    if (activeApiProjectId !== null) {
+      return mappedProjects.find((p) => p.id === String(activeApiProjectId)) ?? mappedProjects[0]
+    }
+    return mappedProjects[0]
+  }, [activeApiProjectId, mappedProjects])
+
+  const totalApprovedValue = activeProject
+    ? activeProject.baseValue + activeProject.approvedAddonValue
+    : 0
+  const remainingRevisions = activeProject
+    ? Math.max(0, activeProject.revisionQuota - activeProject.revisionsUsed)
+    : 0
+  const pendingReviewCount = activeProject
+    ? activeProject.milestones.filter((m) => m.status === 'Menunggu tinjauan').length
+    : 0
   const pendingOfferCount =
-    project.offerStatus === 'Menunggu persetujuan Anda' ? project.offerItems.length : 0
+    activeApiProject?.offer_status === 'Menunggu persetujuan Anda'
+      ? activeApiProject.offer_items.length
+      : 0
   const isProjectScopedTab = PROJECT_NAV.some((item) => item.id === activeTab)
   const currentNav = ALL_NAV.find((n) => n.id === activeTab) ?? GLOBAL_NAV[0]
 
-  function handleSelectProject(projectId: string) {
-    setWorkspace((prev) => ({ ...prev, activeProjectId: projectId }))
+  function handleSelectProject(projectIdStr: string) {
+    const parsed = Number(projectIdStr)
+    if (Number.isFinite(parsed) && parsed > 0) {
+      setSelectedProjectId(parsed)
+    }
     if (!isProjectScopedTab) setActiveTab('proyek')
   }
 
-  function handleFundMilestone(milestoneId: string) {
-    updateActiveProject((prev) => {
-      const target = prev.milestones.find((m) => m.id === milestoneId)
-      return {
-        ...prev,
-        milestones: prev.milestones.map((m) =>
-          m.id === milestoneId ? { ...m, status: 'Didanai (simulasi)' } : m,
-        ),
-        approvals: [
-          ...prev.approvals,
-          {
-            id: 'a-' + Date.now(),
-            version: prev.agreementVersion,
-            actor: 'Klien',
-            action: `Pendanaan simulasi ${target ? formatRupiah(target.amount) : ''} dicatat untuk ${target?.title ?? 'milestone'}.`,
-            timestamp: `Hari ini, ${formatNowShort()}`,
-          },
-        ],
-      }
-    })
+  async function handleFundMilestone(milestoneId: string) {
+    if (!activeApiProjectId) return
+    setBusyMilestoneId(milestoneId)
+    try {
+      await fundMut.mutateAsync({ projectId: activeApiProjectId, milestoneId: Number(milestoneId) })
+    } finally {
+      setBusyMilestoneId(null)
+    }
   }
 
-  function handleApproveMilestone(milestoneId: string) {
-    updateActiveProject((prev) => {
-      const target = prev.milestones.find((m) => m.id === milestoneId)
-      return {
-        ...prev,
-        milestones: prev.milestones.map((m) =>
-          m.id === milestoneId ? { ...m, status: 'Disetujui' } : m,
-        ),
-        approvals: [
-          ...prev.approvals,
-          {
-            id: 'a-' + Date.now(),
-            version: prev.agreementVersion,
-            actor: 'Klien',
-            action: `Menyetujui bukti hasil dan melepas dana simulasi ${target ? formatRupiah(target.amount) : ''} untuk ${target?.title ?? 'milestone'}.`,
-            timestamp: `Hari ini, ${formatNowShort()}`,
-          },
-        ],
-      }
-    })
+  async function handleApproveMilestone(milestoneId: string) {
+    if (!activeApiProjectId) return
+    setBusyMilestoneId(milestoneId)
+    try {
+      await approveMut.mutateAsync({ projectId: activeApiProjectId, milestoneId: Number(milestoneId) })
+    } finally {
+      setBusyMilestoneId(null)
+    }
   }
 
-  function handleRequestRevision(milestoneId: string, note: string) {
-    updateActiveProject((prev) => {
-      const target = prev.milestones.find((m) => m.id === milestoneId)
-      return {
-        ...prev,
-        revisionsUsed: Math.min(prev.revisionQuota, prev.revisionsUsed + 1),
-        milestones: prev.milestones.map((m) =>
-          m.id === milestoneId ? { ...m, status: 'Perlu revisi', clientFeedback: note } : m,
-        ),
-        approvals: [
-          ...prev.approvals,
-          {
-            id: 'a-' + Date.now(),
-            version: prev.agreementVersion,
-            actor: 'Klien',
-            action: `Meminta revisi pada ${target?.title ?? 'milestone'}: ${note}`,
-            timestamp: `Hari ini, ${formatNowShort()}`,
-          },
-        ],
-      }
-    })
+  async function handleRequestRevision(milestoneId: string, note: string) {
+    if (!activeApiProjectId) return
+    setBusyMilestoneId(milestoneId)
+    try {
+      await revisionMut.mutateAsync({
+        projectId: activeApiProjectId,
+        milestoneId: Number(milestoneId),
+        note,
+      })
+    } finally {
+      setBusyMilestoneId(null)
+    }
   }
 
-  function handleRaiseDispute(milestoneId: string, reason: string) {
-    updateActiveProject((prev) => {
-      const target = prev.milestones.find((m) => m.id === milestoneId)
-      return {
-        ...prev,
-        milestones: prev.milestones.map((m) =>
-          m.id === milestoneId ? { ...m, status: 'Sengketa terbuka', clientFeedback: reason } : m,
-        ),
-        approvals: [
-          ...prev.approvals,
-          {
-            id: 'a-' + Date.now(),
-            version: prev.agreementVersion,
-            actor: 'Klien',
-            action: `Mengajukan perbedaan pendapat pada ${target?.title ?? 'milestone'}: ${reason}`,
-            timestamp: `Hari ini, ${formatNowShort()}`,
-          },
-        ],
-      }
-    })
-  }
-
-  function handleSendMessage(text: string) {
-    const ambiguous = detectAmbiguousPhrases(text)
-    updateActiveProject((prev) => ({
-      ...prev,
-      messages: [
-        ...prev.messages,
-        {
-          id: 'msg-' + Date.now(),
-          sender: 'Klien',
-          text,
-          timestamp: formatNowShort(),
-          ambiguousPhrases: ambiguous,
-        },
-      ],
-    }))
-  }
-
-  function handleToggleOfferItem(id: string) {
-    updateActiveProject((prev) => ({
-      ...prev,
-      offerItems: prev.offerItems.map((item) =>
-        item.id === id ? { ...item, selected: !item.selected } : item,
-      ),
-    }))
-  }
-
-  function handleApproveOffer() {
-    updateActiveProject((prev) => {
-      const chosen = prev.offerItems.filter((item) => item.selected)
-      const total = calculateSelectedOfferTotal(prev.offerItems)
-      const status = chosen.length === prev.offerItems.length ? 'Disetujui semua' : 'Disetujui sebagian'
-      const nextVersion = prev.offerVersion + 1
-
-      return {
-        ...prev,
-        offerVersion: nextVersion,
-        offerStatus: status,
-        approvedAddonValue: total,
-        agreementVersion: `v1.${nextVersion - 1}`,
-        approvals: [
-          ...prev.approvals,
-          {
-            id: 'a-' + Date.now(),
-            version: `v1.${nextVersion - 1}`,
-            actor: 'Klien',
-            action: `Menyetujui penawaran tambahan (${chosen.map((c) => c.label).join(', ')}) sebesar ${formatRupiah(total)}.`,
-            timestamp: `Hari ini, ${formatNowShort()}`,
-          },
-        ],
-      }
-    })
-  }
-
-  function handleRejectOffer() {
-    updateActiveProject((prev) => ({
-      ...prev,
-      offerStatus: 'Ditolak',
-      approvedAddonValue: 0,
-      approvals: [
-        ...prev.approvals,
-        {
-          id: 'a-' + Date.now(),
-          version: prev.agreementVersion,
-          actor: 'Klien',
-          action: 'Menolak draf penawaran tambahan. Nilai proyek tetap sesuai kesepakatan awal.',
-          timestamp: `Hari ini, ${formatNowShort()}`,
-        },
-      ],
-    }))
+  async function handleRaiseDispute(milestoneId: string, reason: string) {
+    if (!activeApiProjectId) return
+    setBusyMilestoneId(milestoneId)
+    try {
+      await disputeMut.mutateAsync({
+        projectId: activeApiProjectId,
+        milestoneId: Number(milestoneId),
+        reason,
+      })
+    } finally {
+      setBusyMilestoneId(null)
+    }
   }
 
   function handleAskObserver(question: string) {
-    updateActiveProject((prev) => {
-      const remaining = Math.max(0, prev.revisionQuota - prev.revisionsUsed)
-      const reply = answerFromProgressNotes(
-        question,
-        prev.progressUpdates,
-        prev.baseValue,
-        prev.approvedAddonValue,
-        remaining,
-      )
-      return {
-        ...prev,
-        observerHistory: [
-          { ...reply, id: 'obs-' + Date.now(), timestamp: formatNowShort() },
-          ...prev.observerHistory,
-        ],
-      }
-    })
-  }
-
-  function handleToggleInvite(candidateId: string) {
-    setWorkspace((prev) => ({
+    if (!activeProject) return
+    const remaining = Math.max(0, activeProject.revisionQuota - activeProject.revisionsUsed)
+    const reply = answerFromProgressNotes(
+      question,
+      activeProject.progressUpdates,
+      activeProject.baseValue,
+      activeProject.approvedAddonValue,
+      remaining,
+    )
+    setObserverByProject((prev) => ({
       ...prev,
-      candidates: prev.candidates.map((cand) =>
-        cand.id === candidateId ? { ...cand, invited: !cand.invited } : cand,
-      ),
+      [activeProject.id]: [
+        { ...reply, id: 'obs-' + Date.now(), timestamp: formatNowShort() },
+        ...(prev[activeProject.id] ?? []),
+      ],
     }))
   }
 
-  function handleCreateDraftProject(payload: {
+  async function handleToggleInvite(candidate: FreelancerDirectoryItem) {
+    if (!activeApiProjectId) {
+      throw new Error('Buat proyek terlebih dahulu sebelum mengundang freelancer.')
+    }
+    setBusyUserId(candidate.user_id)
+    try {
+      if (candidate.invited) {
+        await removeMemberMut.mutateAsync({
+          projectId: activeApiProjectId,
+          userId: candidate.user_id,
+        })
+      } else {
+        await inviteMut.mutateAsync({
+          projectId: activeApiProjectId,
+          freelancerId: candidate.user_id,
+        })
+      }
+    } finally {
+      setBusyUserId(null)
+    }
+  }
+
+  async function handleCreateDraftProject(payload: {
     title: string
+    category: string
+    brief: string
     budget: number
     deadline: string
     revisionQuota: number
   }) {
-    setWorkspace((prev) => {
-      const next = createProjectFromDraft(
-        prev.projects.length,
-        payload,
-        prev.candidates,
-        prev.profile,
-      )
-      return {
-        ...prev,
-        activeProjectId: next.id,
-        projects: [next, ...prev.projects],
-      }
+    const created = await createProjectMut.mutateAsync({
+      name: payload.title,
+      category: payload.category,
+      scope: payload.brief,
+      budget: payload.budget,
+      deadline: payload.deadline,
+      revision_quota: payload.revisionQuota,
     })
+    setSelectedProjectId(created.id)
     setActiveTab('daftar')
   }
 
-  function handleSaveProfile(profile: CustomerProfile) {
-    setWorkspace((prev) => ({ ...prev, profile }))
+  async function handleToggleOfferItem(id: string, nextSelected: boolean) {
+    if (!activeApiProjectId) return
+    await toggleOfferMut.mutateAsync({
+      projectId: activeApiProjectId,
+      offerId: Number(id),
+      selected: nextSelected,
+    })
   }
 
-  function handleResetDemo() {
-    window.localStorage.removeItem(STORAGE_KEY)
-    window.localStorage.removeItem(NOTICE_KEY)
-    setWorkspace(INITIAL_WORKSPACE_STATE)
-    setActiveTab('daftar')
-    setNoticeOpen(true)
+  async function handleApproveOffer() {
+    if (!activeApiProjectId) return
+    await approveOfferMut.mutateAsync(activeApiProjectId)
   }
 
-  const chosenOffers = project.offerItems.filter((item) => item.selected)
+  async function handleRejectOffer() {
+    if (!activeApiProjectId) return
+    await rejectOfferMut.mutateAsync(activeApiProjectId)
+  }
+
+  function handleRefreshAll() {
+    void projectsQuery.refetch()
+    void freelancersQuery.refetch()
+  }
+
+  const profileFallbackProject: CustomerProjectState = activeProject ?? {
+    ...INITIAL_WORKSPACE_STATE.projects[0],
+    id: '0',
+    title: 'Belum ada proyek aktif',
+    freelancerLabel: '-',
+    milestones: [],
+    clauses: [],
+    approvals: [],
+    messages: [],
+    offerItems: [],
+    progressUpdates: [],
+    observerHistory: [],
+    candidates: mappedCandidates,
+    profile: effectiveProfile,
+  }
 
   function renderNavButton(item: NavEntry) {
     const Icon = item.icon
@@ -456,7 +455,7 @@ export default function CustomerPage() {
         : item.id === 'proyek'
           ? pendingReviewCount
           : item.id === 'daftar'
-            ? workspace.projects.length
+            ? mappedProjects.length
             : 0
     return (
       <button
@@ -478,6 +477,41 @@ export default function CustomerPage() {
           </span>
         )}
       </button>
+    )
+  }
+
+  function renderNoActiveProjectCard(title: string) {
+    return (
+      <section className="tbc-surface" aria-label={title}>
+        <div className="tbc-surface-pad grid gap-3 justify-items-start">
+          <h2 className="m-0 text-[15px] font-extrabold text-[#0f172a]">{title}</h2>
+          {projectsQuery.isPending ? (
+            <p role="status" className="m-0 text-[13px] text-[#475569]">
+              Memuat proyek dari server...
+            </p>
+          ) : projectsQuery.isError ? (
+            <>
+              <p role="alert" className="m-0 text-[13px] text-[#a11d12]">
+                {projectsQuery.error instanceof Error
+                  ? projectsQuery.error.message
+                  : 'Gagal memuat proyek dari server.'}
+              </p>
+              <button type="button" className="tbc-btn tbc-btn-secondary" onClick={() => void projectsQuery.refetch()}>
+                Coba lagi
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="m-0 text-[13px] text-[#475569]">
+                Belum ada proyek aktif pada akun Anda. Buat proyek pertama untuk membuka tab ini.
+              </p>
+              <button type="button" className="tbc-btn tbc-btn-primary" onClick={() => setActiveTab('buat')}>
+                Buat proyek baru
+              </button>
+            </>
+          )}
+        </div>
+      </section>
     )
   }
 
@@ -520,14 +554,19 @@ export default function CustomerPage() {
             <select
               id="active-project-select"
               className="tbc-switcher-select"
-              value={workspace.activeProjectId}
+              disabled={mappedProjects.length === 0}
+              value={activeProject?.id ?? ''}
               onChange={(e) => handleSelectProject(e.target.value)}
             >
-              {workspace.projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.id} · {p.title}
-                </option>
-              ))}
+              {mappedProjects.length === 0 ? (
+                <option value="">Belum ada proyek</option>
+              ) : (
+                mappedProjects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    #{p.id} · {p.title}
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
@@ -537,8 +576,8 @@ export default function CustomerPage() {
         <div className="tbc-mobile-meta">
           <Link to="/" className="font-bold text-[#0b5b98]">Beranda</Link>
           <Link to="/login" className="font-bold text-[#0b5b98]">Akun</Link>
-          <button type="button" className="font-bold text-[#475569]" onClick={handleResetDemo}>
-            Reset simulasi
+          <button type="button" className="font-bold text-[#475569]" onClick={handleRefreshAll}>
+            Muat ulang
           </button>
         </div>
 
@@ -551,31 +590,42 @@ export default function CustomerPage() {
             <UserCircle2 size={17} strokeWidth={1.9} className="tbc-nav-icon" aria-hidden="true" />
             <span className="tbc-nav-text">Halaman akun</span>
           </Link>
-          <button type="button" className="tbc-rail-link" title={!sidebarOpen ? 'Reset data simulasi' : undefined} onClick={handleResetDemo}>
-            <RotateCcw size={17} strokeWidth={1.9} className="tbc-nav-icon" aria-hidden="true" />
-            <span className="tbc-nav-text">Reset data simulasi</span>
+          <button type="button" className="tbc-rail-link" title={!sidebarOpen ? 'Muat ulang data' : undefined} onClick={handleRefreshAll}>
+            <RefreshCw size={17} strokeWidth={1.9} className="tbc-nav-icon" aria-hidden="true" />
+            <span className="tbc-nav-text">Muat ulang data</span>
           </button>
+          {account && (
+            <button
+              type="button"
+              className="tbc-rail-link"
+              title={!sidebarOpen ? `Keluar (${account.name})` : undefined}
+              onClick={() => accountAction.mutate({ type: 'logout' })}
+            >
+              <LogOut size={17} strokeWidth={1.9} className="tbc-nav-icon" aria-hidden="true" />
+              <span className="tbc-nav-text">Keluar ({account.name})</span>
+            </button>
+          )}
         </div>
       </aside>
 
       <div className="tbc-main">
         <header className="tbc-topbar">
           <div className="tbc-topbar-title">
-            <h1>{isProjectScopedTab ? `${currentNav.label}` : currentNav.label}</h1>
+            <h1>{currentNav.label}</h1>
             <p>
-              {isProjectScopedTab
-                ? `${project.id} · ${project.title} (${project.freelancerLabel})`
+              {isProjectScopedTab && activeProject
+                ? `#${activeProject.id} · ${activeProject.title} (${activeProject.freelancerLabel})`
                 : currentNav.subtitle}
             </p>
           </div>
-          {isProjectScopedTab && (
+          {isProjectScopedTab && activeProject && (
             <div className="tbc-metrics" aria-label="Ringkasan nilai proyek">
               <div className="tbc-metric-chip">
                 <span className="tbc-metric-icon" aria-hidden="true">
                   <FileCheck2 size={15} strokeWidth={2.2} />
                 </span>
                 <div className="tbc-metric-copy">
-                  <span className="tbc-metric-label">Kesepakatan {project.agreementVersion}</span>
+                  <span className="tbc-metric-label">Kesepakatan {activeProject.agreementVersion}</span>
                   <strong>{formatRupiah(totalApprovedValue)}</strong>
                 </div>
               </div>
@@ -585,7 +635,7 @@ export default function CustomerPage() {
                 </span>
                 <div className="tbc-metric-copy">
                   <span className="tbc-metric-label">Sisa revisi</span>
-                  <strong>{remainingRevisions}/{project.revisionQuota}</strong>
+                  <strong>{remainingRevisions}/{activeProject.revisionQuota}</strong>
                 </div>
               </div>
             </div>
@@ -595,10 +645,19 @@ export default function CustomerPage() {
         <main className="tbc-content">
           {activeTab === 'daftar' && (
             <ProjectsListTab
-              projects={workspace.projects}
-              activeProjectId={workspace.activeProjectId}
+              projects={mappedProjects}
+              activeProjectId={activeProject?.id ?? ''}
+              isLoading={projectsQuery.isPending}
+              errorMessage={
+                projectsQuery.isError
+                  ? projectsQuery.error instanceof Error
+                    ? projectsQuery.error.message
+                    : 'Gagal memuat daftar proyek.'
+                  : null
+              }
+              onRetry={() => void projectsQuery.refetch()}
               onOpenProject={(id) => {
-                setWorkspace((prev) => ({ ...prev, activeProjectId: id }))
+                setSelectedProjectId(Number(id))
                 setActiveTab('proyek')
               }}
               onCreateNewClick={() => setActiveTab('buat')}
@@ -606,42 +665,84 @@ export default function CustomerPage() {
           )}
 
           {activeTab === 'chat' && (
-            <ChatOfferTab
-              key={project.id}
-              project={project}
-              onSendMessage={handleSendMessage}
-              onToggleOfferItem={handleToggleOfferItem}
-              onApproveOffer={handleApproveOffer}
-              onRejectOffer={handleRejectOffer}
-              onOpenPdfPreview={() => setPdfOpen(true)}
-            />
+            activeProject ? (
+              <ChatOfferTab
+                key={activeProject.id}
+                project={activeProject}
+                rawOfferStatus={activeApiProject?.offer_status}
+                offerBusy={offerBusy}
+                onSelectProjectId={(id) => setSelectedProjectId(id)}
+                onSendMessage={() => undefined}
+                onToggleOfferItem={handleToggleOfferItem}
+                onApproveOffer={handleApproveOffer}
+                onRejectOffer={handleRejectOffer}
+                onOpenPdfPreview={() => setPdfOpen(true)}
+              />
+            ) : (
+              renderNoActiveProjectCard('Chat & Penawaran')
+            )
           )}
 
           {activeTab === 'proyek' && (
-            <ProjectApprovalTab
-              key={project.id}
-              project={project}
-              onFundMilestone={handleFundMilestone}
-              onApproveMilestone={handleApproveMilestone}
-              onRequestRevision={handleRequestRevision}
-              onRaiseDispute={handleRaiseDispute}
-            />
+            activeProject ? (
+              <ProjectApprovalTab
+                key={activeProject.id}
+                project={activeProject}
+                busyMilestoneId={busyMilestoneId}
+                onFundMilestone={handleFundMilestone}
+                onApproveMilestone={handleApproveMilestone}
+                onRequestRevision={handleRequestRevision}
+                onRaiseDispute={handleRaiseDispute}
+              />
+            ) : (
+              renderNoActiveProjectCard('Milestone & Persetujuan')
+            )
           )}
 
           {activeTab === 'pengamat' && (
-            <ObserverPageTab key={project.id} project={project} onAskObserver={handleAskObserver} />
+            activeProject ? (
+              <ObserverPageTab
+                key={activeProject.id}
+                project={activeProject}
+                onAskObserver={handleAskObserver}
+              />
+            ) : (
+              renderNoActiveProjectCard('Pengamat Klien')
+            )
           )}
 
           {activeTab === 'kandidat' && (
-            <CandidateFinderTab project={project} onToggleInvite={handleToggleInvite} />
+            <CandidateFinderTab
+              activeProjectId={activeApiProjectId}
+              activeProjectTitle={activeApiProject?.name ?? null}
+              candidates={rawFreelancers}
+              isLoading={freelancersQuery.isPending}
+              errorMessage={
+                freelancersQuery.isError
+                  ? freelancersQuery.error instanceof Error
+                    ? freelancersQuery.error.message
+                    : 'Gagal memuat daftar freelancer.'
+                  : null
+              }
+              busyUserId={busyUserId}
+              onRetry={() => void freelancersQuery.refetch()}
+              onFilterChange={setCandidateFilters}
+              onToggleInvite={handleToggleInvite}
+            />
           )}
 
           {activeTab === 'buat' && (
-            <NewProjectTab onCreateDraftProject={handleCreateDraftProject} />
+            <NewProjectTab
+              isSubmitting={createProjectMut.isPending}
+              onCreateDraftProject={handleCreateDraftProject}
+            />
           )}
 
           {activeTab === 'profil' && (
-            <CustomerProfileTab project={project} onSaveProfile={handleSaveProfile} />
+            <CustomerProfileTab
+              project={profileFallbackProject}
+              onSaveProfile={setSavedProfile}
+            />
           )}
         </main>
       </div>
@@ -674,85 +775,8 @@ export default function CustomerPage() {
         </div>
       )}
 
-      {pdfOpen && (
-        <div
-          className="tbc-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="cust-pdf-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPdfOpen(false)
-          }}
-        >
-          <div className="tbc-modal">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 id="cust-pdf-title" className="text-base font-extrabold text-[#0f172a]">
-                  Pratinjau Dokumen Kesepakatan & Penawaran
-                </h2>
-                <p className="mt-1 text-xs text-[#475569]">
-                  Simulasi PDF. Dokumen resmi hanya terbit dari versi yang disetujui kedua pihak.
-                </p>
-              </div>
-              <button type="button" className="tbc-btn tbc-btn-secondary" onClick={() => setPdfOpen(false)}>
-                Tutup
-              </button>
-            </div>
-
-            <div className="grid gap-3 border-y border-[#e2e8f0] py-4 text-[13px]">
-              <div className="flex flex-wrap justify-between gap-2">
-                <span><strong>Kode proyek:</strong> {project.id} ({project.agreementVersion})</span>
-                <span className="tbc-status tbc-status-warn">{project.offerStatus}</span>
-              </div>
-              <p className="m-0"><strong>Proyek:</strong> {project.title}</p>
-              <p className="m-0"><strong>Freelancer:</strong> {project.freelancerLabel}</p>
-              <p className="m-0"><strong>Nilai awal:</strong> {formatRupiah(project.baseValue)}</p>
-
-              <table className="tbc-table mt-2">
-                <thead>
-                  <tr>
-                    <th>Fitur tambahan</th>
-                    <th>Rujukan</th>
-                    <th>Biaya</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {chosenOffers.length === 0 ? (
-                    <tr>
-                      <td colSpan={3} className="text-[#475569]">Tidak ada fitur tambahan yang dipilih.</td>
-                    </tr>
-                  ) : (
-                    chosenOffers.map((item) => (
-                      <tr key={item.id}>
-                        <td>{item.label}</td>
-                        <td>{item.clauseRef}</td>
-                        <td>{formatRupiah(item.price)}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-
-              <div className="flex flex-wrap justify-between gap-2 pt-2">
-                <span className="font-semibold text-[#334155]">
-                  Tambahan terpilih: {formatRupiah(selectedOfferTotal)}
-                </span>
-                <strong className="text-base text-[#0f172a]">
-                  Total proyek: {formatRupiah(project.baseValue + selectedOfferTotal)}
-                </strong>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" className="tbc-btn tbc-btn-secondary" onClick={() => window.print()}>
-                Cetak / Simpan PDF
-              </button>
-              <button type="button" className="tbc-btn tbc-btn-primary" onClick={() => setPdfOpen(false)}>
-                Selesai meninjau
-              </button>
-            </div>
-          </div>
-        </div>
+      {pdfOpen && activeApiProject && (
+        <ProjectPdfModal project={activeApiProject} onClose={() => setPdfOpen(false)} />
       )}
     </div>
   )
