@@ -22,11 +22,12 @@ import type { CustomerProjectState, Milestone, MilestoneStatus } from '../types'
 type Props = {
   project: CustomerProjectState
   projects?: CustomerProjectState[]
+  busyMilestoneId?: string | null
   onSelectProject?: (projectId: string) => void
-  onFundMilestone: (milestoneId: string) => void
-  onApproveMilestone: (milestoneId: string) => void
-  onRequestRevision: (milestoneId: string, note: string) => void
-  onRaiseDispute: (milestoneId: string, reason: string) => void
+  onFundMilestone: (milestoneId: string) => Promise<void>
+  onApproveMilestone: (milestoneId: string) => Promise<void>
+  onRequestRevision: (milestoneId: string, note: string) => Promise<void>
+  onRaiseDispute: (milestoneId: string, reason: string) => Promise<void>
 }
 
 function statusClass(status: MilestoneStatus): string {
@@ -57,6 +58,7 @@ function getDefaultMilestoneId(milestones: Milestone[]): string {
 export default function ProjectApprovalTab({
   project,
   projects,
+  busyMilestoneId = null,
   onSelectProject,
   onFundMilestone,
   onApproveMilestone,
@@ -98,8 +100,31 @@ export default function ProjectApprovalTab({
   const hasEvidence = Boolean(milestone?.evidenceUrl || milestone?.evidenceNote)
   const isDone = milestone?.status === 'Disetujui'
   const isAllDone = totalCount > 0 && approvedCount === totalCount
+  const isBusy = milestone ? busyMilestoneId === milestone.id : false
 
-  function handleSubmitAction(event: FormEvent) {
+  async function handleFund(m: Milestone) {
+    setErrorMsg('')
+    setFeedback('')
+    try {
+      await onFundMilestone(m.id)
+      setFeedback(`Pendanaan simulasi ${formatRupiah(m.amount)} dicatat untuk ${m.title}.`)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mencatat pendanaan.')
+    }
+  }
+
+  async function handleApprove(m: Milestone) {
+    setErrorMsg('')
+    setFeedback('')
+    try {
+      await onApproveMilestone(m.id)
+      setFeedback(`${m.title} disetujui. Pelepasan dana simulasi ${formatRupiah(m.amount)} dicatat.`)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyetujui milestone.')
+    }
+  }
+
+  async function handleSubmitAction(event: FormEvent) {
     event.preventDefault()
     if (!activeAction) return
     const clean = reasonText.trim()
@@ -107,16 +132,21 @@ export default function ProjectApprovalTab({
       setErrorMsg('Tuliskan alasan atau poin yang perlu diperbaiki terlebih dahulu.')
       return
     }
-    if (activeAction.kind === 'revisi') {
-      onRequestRevision(activeAction.milestoneId, clean)
-      setFeedback('Permintaan revisi dikirim dan tercatat pada riwayat proyek.')
-    } else {
-      onRaiseDispute(activeAction.milestoneId, clean)
-      setFeedback('Perbedaan pendapat dicatat beserta bukti. Menunggu peninjauan manusia.')
-    }
-    setActiveAction(null)
-    setReasonText('')
     setErrorMsg('')
+    setFeedback('')
+    try {
+      if (activeAction.kind === 'revisi') {
+        await onRequestRevision(activeAction.milestoneId, clean)
+        setFeedback('Permintaan revisi dikirim dan tercatat pada riwayat proyek.')
+      } else {
+        await onRaiseDispute(activeAction.milestoneId, clean)
+        setFeedback('Perbedaan pendapat dicatat beserta bukti. Menunggu peninjauan manusia.')
+      }
+      setActiveAction(null)
+      setReasonText('')
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal memproses tindakan milestone.')
+    }
   }
 
   function goToMilestone(index: number) {
@@ -154,13 +184,13 @@ export default function ProjectApprovalTab({
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.title} · {p.id}
+                    {p.title} · #{p.id}
                   </option>
                 ))}
               </select>
             ) : (
               <strong>
-                {project.title} · {project.id}
+                {project.title} · #{project.id}
               </strong>
             )}
             <span>Freelancer: {project.freelancerLabel}</span>
@@ -204,6 +234,11 @@ export default function ProjectApprovalTab({
       {feedback && (
         <p role="status" className="tbc-notice-ok m-0">
           {feedback}
+        </p>
+      )}
+      {errorMsg && !activeAction && (
+        <p role="alert" className="tbc-notice-err m-0">
+          {errorMsg}
         </p>
       )}
 
@@ -392,7 +427,7 @@ export default function ProjectApprovalTab({
                 </ul>
                 <p className="tbc-ms-ai-foot">
                   <Info size={13} aria-hidden="true" />
-                  <span>Keputusan tetap di tangan Anda (belum terhubung AI backend).</span>
+                  <span>Keputusan tetap di tangan Anda.</span>
                 </p>
               </div>
 
@@ -420,15 +455,11 @@ export default function ProjectApprovalTab({
               {milestone.status === 'Menunggu pendanaan' && (
                 <button
                   type="button"
+                  disabled={isBusy}
                   className="tbc-btn tbc-btn-primary tbc-btn-full"
-                  onClick={() => {
-                    onFundMilestone(milestone.id)
-                    setFeedback(
-                      `Pendanaan simulasi ${formatRupiah(milestone.amount)} dicatat untuk ${milestone.title}.`,
-                    )
-                  }}
+                  onClick={() => void handleFund(milestone)}
                 >
-                  Danai Milestone (Simulasi)
+                  {isBusy ? 'Memproses...' : 'Danai Milestone (Simulasi)'}
                 </button>
               )}
 
@@ -436,19 +467,16 @@ export default function ProjectApprovalTab({
                 <div className="tbc-ms-actions">
                   <button
                     type="button"
+                    disabled={isBusy}
                     className="tbc-btn tbc-btn-primary tbc-btn-full"
-                    onClick={() => {
-                      onApproveMilestone(milestone.id)
-                      setFeedback(
-                        `${milestone.title} disetujui. Pelepasan dana simulasi ${formatRupiah(milestone.amount)} dicatat.`,
-                      )
-                    }}
+                    onClick={() => void handleApprove(milestone)}
                   >
                     <CheckCircle2 size={16} aria-hidden="true" />
-                    Setujui Hasil
+                    {isBusy ? 'Memproses...' : 'Setujui Hasil'}
                   </button>
                   <button
                     type="button"
+                    disabled={isBusy}
                     className="tbc-btn tbc-btn-secondary tbc-btn-full"
                     onClick={() => {
                       setActiveAction({ milestoneId: milestone.id, kind: 'revisi' })
@@ -461,6 +489,7 @@ export default function ProjectApprovalTab({
                   </button>
                   <button
                     type="button"
+                    disabled={isBusy}
                     className="tbc-btn tbc-btn-danger tbc-btn-full"
                     onClick={() => {
                       setActiveAction({ milestoneId: milestone.id, kind: 'sengketa' })
@@ -481,7 +510,7 @@ export default function ProjectApprovalTab({
               )}
 
               {activeAction?.milestoneId === milestone.id && (
-                <form className="grid gap-2.5 rounded-xl border border-[#dbe4f0] bg-[#f8fbff] p-3.5" onSubmit={handleSubmitAction}>
+                <form className="grid gap-2.5 rounded-xl border border-[#dbe4f0] bg-[#f8fbff] p-3.5" onSubmit={(e) => void handleSubmitAction(e)}>
                   <label className="tbc-label">
                     {activeAction.kind === 'revisi'
                       ? 'Rincian revisi yang diminta'
@@ -505,13 +534,14 @@ export default function ProjectApprovalTab({
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="submit"
+                      disabled={isBusy}
                       className={
                         activeAction.kind === 'sengketa'
                           ? 'tbc-btn tbc-btn-danger tbc-btn-sm'
                           : 'tbc-btn tbc-btn-primary tbc-btn-sm'
                       }
                     >
-                      {activeAction.kind === 'revisi' ? 'Kirim Revisi' : 'Catat Sengketa'}
+                      {isBusy ? 'Menyimpan...' : activeAction.kind === 'revisi' ? 'Kirim Revisi' : 'Catat Sengketa'}
                     </button>
                     <button
                       type="button"

@@ -11,14 +11,16 @@ import {
   UserPlus,
 } from 'lucide-react'
 import { useProfile } from '../../accounts'
+import { AnalysisConsent, AnalysisPanel } from '../../components/ai/AnalysisPanel'
+import { useAnalyses } from '../../lib/analysisApi'
 import {
   formatChatTime,
   useCreateProject,
-  useInviteFreelancer,
   useMyProjects,
   useProjectMessages,
   useSendProjectMessage,
 } from '../../lib/chatApi'
+import { useFreelancers, useInviteFreelancerById } from '../../lib/workspaceApi'
 import {
   calculateSelectedOfferTotal,
   detectAmbiguousPhrases,
@@ -30,13 +32,16 @@ type Props = {
   project: CustomerProjectState
   projects?: CustomerProjectState[]
   readCounts?: Record<string, number>
+  rawOfferStatus?: string
+  offerBusy?: boolean
   onMarkThreadRead?: (projectId: string, msgCount: number) => void
   onSelectProject?: (projectId: string) => void
+  onSelectProjectId?: (projectId: number) => void
   onOpenDetail?: () => void
   onSendMessage: (text: string) => void
-  onToggleOfferItem: (id: string) => void
-  onApproveOffer: () => void
-  onRejectOffer: () => void
+  onToggleOfferItem: (id: string, nextSelected: boolean) => Promise<void>
+  onApproveOffer: () => Promise<void>
+  onRejectOffer: () => Promise<void>
   onOpenPdfPreview: () => void
 }
 
@@ -64,8 +69,11 @@ export default function ChatOfferTab({
   project,
   projects,
   readCounts = {},
+  rawOfferStatus,
+  offerBusy = false,
   onMarkThreadRead,
   onSelectProject,
+  onSelectProjectId,
   onOpenDetail,
   onSendMessage,
   onToggleOfferItem,
@@ -83,7 +91,7 @@ export default function ChatOfferTab({
   const [showNewProj, setShowNewProj] = useState(false)
   const [showInvite, setShowInvite] = useState(false)
   const [newProjName, setNewProjName] = useState('')
-  const [inviteEmail, setInviteEmail] = useState('')
+  const [selectedFreelancerId, setSelectedFreelancerId] = useState('')
   const chatEndRef = useRef<HTMLDivElement>(null)
 
   const { data: account } = useProfile()
@@ -93,15 +101,29 @@ export default function ChatOfferTab({
   const apiProjectsQuery = useMyProjects(isLoggedIn)
   const apiProjects = apiProjectsQuery.data ?? []
 
-  const liveProjectId = isLoggedIn ? (selectedApiProjectId ?? apiProjects[0]?.id ?? null) : null
+  const parsedProjId = Number(project.id)
+  const defaultApiId =
+    Number.isFinite(parsedProjId) && parsedProjId > 0 && apiProjects.some((p) => p.id === parsedProjId)
+      ? parsedProjId
+      : (apiProjects[0]?.id ?? null)
+  const liveProjectId = isLoggedIn ? (selectedApiProjectId ?? defaultApiId) : null
   const activeApiProject = apiProjects.find((p) => p.id === liveProjectId) ?? null
-  const usingLiveChat =
-    isLoggedIn && liveProjectId !== null && chatMode !== 'simulasi'
+  const usingLiveChat = isLoggedIn && liveProjectId !== null && chatMode !== 'simulasi'
 
+  const ai = useAnalyses(usingLiveChat ? liveProjectId : null)
   const liveMessagesQuery = useProjectMessages(usingLiveChat ? liveProjectId : null)
   const sendLiveMessage = useSendProjectMessage()
   const createProject = useCreateProject()
-  const inviteFreelancer = useInviteFreelancer()
+  const inviteFreelancerById = useInviteFreelancerById()
+  const freelancersQuery = useFreelancers(
+    isLoggedIn && isCustomerAccount && liveProjectId !== null,
+    { projectId: liveProjectId },
+  )
+  const availableFreelancers = (freelancersQuery.data ?? []).filter((f) => !f.invited)
+  const effectiveFreelancerId =
+    selectedFreelancerId && availableFreelancers.some((f) => String(f.user_id) === selectedFreelancerId)
+      ? selectedFreelancerId
+      : (availableFreelancers[0] ? String(availableFreelancers[0].user_id) : '')
 
   const displayMessages = usingLiveChat
     ? (liveMessagesQuery.data ?? []).map((m) => {
@@ -155,6 +177,7 @@ export default function ChatOfferTab({
               p.freelancerLabel.toLowerCase().includes(q) ||
               p.id.toLowerCase().includes(q),
           )
+          .filter((p) => !apiProjects.some((ap) => String(ap.id) === p.id))
           .map((p) => {
             const unread = Math.max(0, p.messages.length - (readCounts[p.id] ?? 0))
             return {
@@ -173,7 +196,9 @@ export default function ChatOfferTab({
 
   const selectedTotal = calculateSelectedOfferTotal(project.offerItems)
   const selectedCount = project.offerItems.filter((i) => i.selected).length
-  const offerLocked = project.offerStatus !== 'Menunggu persetujuan Anda'
+  const offerLocked = rawOfferStatus
+    ? rawOfferStatus !== 'Menunggu persetujuan Anda'
+    : project.offerStatus !== 'Menunggu persetujuan Anda'
 
   const doneCount = project.milestones.filter((m) => m.status === 'Disetujui').length
   const totalMilestones = project.milestones.length
@@ -222,10 +247,11 @@ export default function ChatOfferTab({
     try {
       const created = await createProject.mutateAsync(clean)
       setSelectedApiProjectId(created.id)
+      onSelectProjectId?.(created.id)
       setChatMode('live')
       setNewProjName('')
       setShowNewProj(false)
-      setFeedback(`Proyek #${created.id} dibuat. Undang freelancer lewat email untuk mulai chat.`)
+      setFeedback(`Proyek #${created.id} dibuat. Undang freelancer untuk mulai chat.`)
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat proyek.')
     }
@@ -233,28 +259,60 @@ export default function ChatOfferTab({
 
   async function handleInvite(event: FormEvent) {
     event.preventDefault()
-    if (!liveProjectId || !inviteEmail.trim()) return
+    if (!liveProjectId || !effectiveFreelancerId) return
+    const target = availableFreelancers.find((f) => String(f.user_id) === effectiveFreelancerId)
     setErrorMsg('')
+    setFeedback('')
     try {
-      await inviteFreelancer.mutateAsync({ projectId: liveProjectId, email: inviteEmail.trim() })
-      setInviteEmail('')
+      await inviteFreelancerById.mutateAsync({
+        projectId: liveProjectId,
+        freelancerId: Number(effectiveFreelancerId),
+      })
+      setSelectedFreelancerId('')
       setShowInvite(false)
-      setFeedback('Freelancer berhasil ditambahkan ke proyek chat ini.')
+      setFeedback(`${target?.display_name ?? 'Freelancer'} berhasil ditambahkan ke proyek chat ini.`)
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal mengundang freelancer.')
     }
   }
 
-  function handleApprove() {
+  async function handleToggleItem(id: string, nextSelected: boolean) {
+    setErrorMsg('')
+    try {
+      await onToggleOfferItem(id, nextSelected)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal memperbarui pilihan fitur.')
+    }
+  }
+
+  async function handleApprove() {
     if (selectedCount === 0) {
       setErrorMsg('Pilih minimal satu fitur tambahan, atau tekan Tolak.')
       return
     }
     setErrorMsg('')
-    onApproveOffer()
-    setFeedback(
-      `Persetujuan dicatat untuk ${selectedCount} fitur tambahan (${formatRupiah(selectedTotal)}).`,
-    )
+    setFeedback('')
+    try {
+      await onApproveOffer()
+      setFeedback(
+        `Persetujuan tersimpan untuk ${selectedCount} fitur tambahan (${formatRupiah(selectedTotal)}). Nilai proyek menjadi ${formatRupiah(project.baseValue + selectedTotal)}.`,
+      )
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyetujui penawaran.')
+    }
+  }
+
+  async function handleReject() {
+    setErrorMsg('')
+    setFeedback('')
+    try {
+      await onRejectOffer()
+      setFeedback(
+        `Penawaran tambahan ditolak. Nilai proyek tetap ${formatRupiah(project.baseValue + project.approvedAddonValue)}.`,
+      )
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal menolak penawaran.')
+    }
   }
 
   const activeHeaderTitle =
@@ -262,7 +320,7 @@ export default function ChatOfferTab({
   const activeHeaderSub =
     usingLiveChat && activeApiProject
       ? `Proyek aktif #${activeApiProject.id} · Terhubung`
-      : `${project.id} · Simulasi lokal`
+      : `#${project.id} · Simulasi lokal`
 
   return (
     <div className="tbc-chat-wrap">
@@ -295,7 +353,7 @@ export default function ChatOfferTab({
           </div>
 
           {showNewProj && isCustomerAccount && (
-            <form className="tbc-chat-inline-form" onSubmit={handleCreateApiProject}>
+            <form className="tbc-chat-inline-form" onSubmit={(e) => void handleCreateApiProject(e)}>
               <input
                 className="tbc-input tbc-input-sm w-full"
                 value={newProjName}
@@ -352,6 +410,7 @@ export default function ChatOfferTab({
                     setFeedback('')
                     if (t.kind === 'live') {
                       setSelectedApiProjectId(Number(t.id))
+                      onSelectProjectId?.(Number(t.id))
                       setChatMode('live')
                     } else {
                       setChatMode('simulasi')
@@ -423,19 +482,41 @@ export default function ChatOfferTab({
           </div>
 
           {showInvite && usingLiveChat && isCustomerAccount && (
-            <form className="tbc-chat-invite-bar" onSubmit={handleInvite}>
-              <input
-                className="tbc-input tbc-input-sm flex-1"
-                type="email"
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="Masukkan email freelancer..."
-              />
-              <button type="submit" className="tbc-btn tbc-btn-primary tbc-btn-sm" disabled={inviteFreelancer.isPending}>
+            <form className="tbc-chat-invite-bar" onSubmit={(e) => void handleInvite(e)}>
+              <select
+                className="tbc-switcher-select tbc-live-select flex-1"
+                aria-label="Pilih freelancer untuk diundang"
+                disabled={
+                  freelancersQuery.isPending ||
+                  availableFreelancers.length === 0 ||
+                  inviteFreelancerById.isPending
+                }
+                value={effectiveFreelancerId}
+                onChange={(e) => setSelectedFreelancerId(e.target.value)}
+              >
+                {freelancersQuery.isPending ? (
+                  <option value="">Memuat freelancer...</option>
+                ) : availableFreelancers.length === 0 ? (
+                  <option value="">Semua freelancer sudah diundang</option>
+                ) : (
+                  availableFreelancers.map((f) => (
+                    <option key={f.user_id} value={f.user_id}>
+                      {f.display_name} · {formatRupiah(f.rate)}/fitur
+                    </option>
+                  ))
+                )}
+              </select>
+              <button
+                type="submit"
+                className="tbc-btn tbc-btn-primary tbc-btn-sm"
+                disabled={!effectiveFreelancerId || inviteFreelancerById.isPending}
+              >
                 Tambahkan
               </button>
             </form>
           )}
+
+          {usingLiveChat && <AnalysisConsent ai={ai} />}
 
           <div className="tbc-chat-stream" aria-live="polite">
             {isLoggedIn && apiProjectsQuery.isError ? (
@@ -488,6 +569,9 @@ export default function ChatOfferTab({
                         )}
                       </div>
                     </div>
+                    {usingLiveChat && isCustomerAccount && msg.isSelf && (
+                      <AnalysisPanel ai={ai} messageId={Number(msg.id)} />
+                    )}
                   </div>
                 )
               })
@@ -495,7 +579,7 @@ export default function ChatOfferTab({
             <div ref={chatEndRef} />
           </div>
 
-          <form className="tbc-chat-pill-composer" onSubmit={handleSendChat}>
+          <form className="tbc-chat-pill-composer" onSubmit={(e) => void handleSendChat(e)}>
             <label className="sr-only" htmlFor="chat-composer-input">
               Tulis pesan proyek
             </label>
@@ -525,7 +609,7 @@ export default function ChatOfferTab({
             </span>
             <div className="min-w-0">
               <strong>{project.title}</strong>
-              <span>{project.id}</span>
+              <span>#{project.id}</span>
             </div>
             <span className={isAllDone ? 'tbc-status tbc-status-ok' : 'tbc-status tbc-status-info'}>
               {isAllDone ? 'Selesai' : 'Aktif'}
@@ -583,8 +667,8 @@ export default function ChatOfferTab({
                     <input
                       type="checkbox"
                       checked={item.selected}
-                      disabled={offerLocked}
-                      onChange={() => onToggleOfferItem(item.id)}
+                      disabled={offerLocked || offerBusy}
+                      onChange={(e) => void handleToggleItem(item.id, e.target.checked)}
                       className="h-4 w-4 accent-[#0b63e5]"
                     />
                     <span className="flex-1 min-w-0">
@@ -605,28 +689,38 @@ export default function ChatOfferTab({
 
             <div className="grid gap-2 pt-1">
               {!offerLocked && (
-                <button type="button" className="tbc-btn tbc-btn-primary tbc-btn-sm tbc-btn-full" onClick={handleApprove}>
-                  Setujui Penawaran
+                <button
+                  type="button"
+                  disabled={offerBusy}
+                  className="tbc-btn tbc-btn-primary tbc-btn-sm tbc-btn-full"
+                  onClick={() => void handleApprove()}
+                >
+                  {offerBusy ? 'Menyimpan...' : 'Setujui Penawaran'}
                 </button>
               )}
               {!offerLocked && (
                 <button
                   type="button"
+                  disabled={offerBusy}
                   className="tbc-btn tbc-btn-danger tbc-btn-sm tbc-btn-full"
-                  onClick={() => {
-                    onRejectOffer()
-                    setErrorMsg('')
-                    setFeedback('Penawaran tambahan ditolak.')
-                  }}
+                  onClick={() => void handleReject()}
                 >
                   Tolak Penawaran
                 </button>
               )}
-              <button type="button" className="tbc-btn tbc-btn-secondary tbc-btn-sm tbc-btn-full" onClick={onOpenPdfPreview}>
+              <button
+                type="button"
+                className="tbc-btn tbc-btn-secondary tbc-btn-sm tbc-btn-full"
+                onClick={onOpenPdfPreview}
+              >
                 Pratinjau PDF
               </button>
               {onOpenDetail && (
-                <button type="button" className="tbc-btn tbc-btn-secondary tbc-btn-sm tbc-btn-full" onClick={onOpenDetail}>
+                <button
+                  type="button"
+                  className="tbc-btn tbc-btn-secondary tbc-btn-sm tbc-btn-full"
+                  onClick={onOpenDetail}
+                >
                   <ExternalLink size={14} aria-hidden="true" />
                   Lihat Detail Proyek
                 </button>

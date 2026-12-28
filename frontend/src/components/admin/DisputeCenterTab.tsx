@@ -64,7 +64,7 @@ function TicketUpdateForm({
             id={`status-${ticket.id}`}
             value={selectedStatus}
             onChange={(event) => setSelectedStatus(event.target.value as DisputeStatus)}
-            className="mt-1.5 min-h-[38px] w-full rounded-lg border border-[#D2E6EE] bg-white px-3 py-1.5 text-[12px] font-medium text-[#0B2545] focus:border-[#0096B4]"
+            className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#D2E6EE] bg-white px-3 py-1.5 text-[12px] font-medium text-[#0B2545] focus:border-[#0096B4] sm:min-h-[38px]"
           >
             {DISPUTE_STATUS_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -76,7 +76,7 @@ function TicketUpdateForm({
 
         <button
           type="submit"
-          className="min-h-[38px] rounded-lg bg-[#134074] px-4 py-2 text-[12px] font-semibold text-white hover:bg-[#1D4E89]"
+          className="min-h-[44px] rounded-lg bg-[#134074] px-4 py-2 text-[12px] font-semibold text-white hover:bg-[#1D4E89] sm:min-h-[38px]"
         >
           Simpan
         </button>
@@ -125,7 +125,7 @@ export function DisputeCenterTab({
                 role="tab"
                 aria-selected={ticket.id === activeTicket.id}
                 onClick={() => onSelectTicket(ticket.id)}
-                className={`font-mono-tb min-h-[34px] rounded-full border px-3 py-1 text-[12px] font-semibold ${
+                className={`font-mono-tb min-h-[44px] rounded-full border px-3 py-1 text-[12px] font-semibold sm:min-h-[34px] ${
                   ticket.id === activeTicket.id
                     ? 'border-[#134074] bg-[#134074] text-white'
                     : 'border-[#D2E6EE] bg-white text-[#4B6584] hover:bg-[#E0F2F7]'
@@ -232,7 +232,7 @@ export function DisputeCenterTab({
             <h3 className="text-[13px] font-bold text-[#0B2545]">Bukti (Fiktif)</h3>
             <ul className="mt-2 divide-y divide-[#EDF4F7]">
               {activeTicket.evidenceLinks.map((evidence) => (
-                <li key={evidence.id} className="flex items-center justify-between gap-2 py-2">
+                <li key={evidence.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <div className="min-w-0">
                     <p className="truncate text-[12px] font-medium text-[#0B2545]">
                       {evidence.label}
@@ -246,7 +246,7 @@ export function DisputeCenterTab({
                     onClick={() =>
                       onNotify(`Bukti ${evidence.id} hanya contoh simulasi.`, 'info')
                     }
-                    className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded border border-[#D2E6EE] px-2.5 py-1 text-[11px] font-semibold text-[#134074] hover:bg-[#E0F2F7]"
+                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded border border-[#D2E6EE] px-3 py-1 text-[11px] font-semibold text-[#134074] hover:bg-[#E0F2F7] sm:min-h-[30px] sm:px-2.5"
                   >
                     <span>Lihat</span>
                     <ExternalLink className="size-3" aria-hidden="true" />

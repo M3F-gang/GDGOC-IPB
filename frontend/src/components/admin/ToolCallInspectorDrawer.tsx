@@ -49,7 +49,7 @@ export function ToolCallInspectorDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="inspector-title"
@@ -62,7 +62,7 @@ export function ToolCallInspectorDrawer({
       />
 
       <div className="tb-fade-in relative flex max-h-[85svh] w-full max-w-[600px] flex-col overflow-hidden rounded-2xl border border-[#DCEBF1] bg-white text-[#0B2545] shadow-2xl">
-        <div className="flex items-start justify-between gap-4 border-b border-[#EDF4F7] px-6 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-[#EDF4F7] px-4 py-4 sm:gap-4 sm:px-6">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono-tb text-[12px] font-bold text-[#134074]">
@@ -84,13 +84,13 @@ export function ToolCallInspectorDrawer({
             type="button"
             onClick={onClose}
             aria-label="Tutup inspeksi log AI"
-            className="grid min-h-[36px] min-w-[36px] shrink-0 place-items-center rounded-lg text-[#4B6584] transition-colors hover:bg-[#F0F7FA] hover:text-[#0B2545]"
+            className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-lg text-[#4B6584] transition-colors hover:bg-[#F0F7FA] hover:text-[#0B2545] sm:min-h-[36px] sm:min-w-[36px]"
           >
             <X className="size-4" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="tb-admin-drawer-scroll flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        <div className="tb-admin-drawer-scroll flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           <section aria-label="Ringkasan kasus" className="space-y-3">
             <p className="text-[13px] leading-relaxed text-[#0B2545]">
               {analysis.scenarioSummary}
@@ -199,11 +199,11 @@ export function ToolCallInspectorDrawer({
           </details>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#EDF4F7] bg-[#FBFDFF] px-6 py-3.5">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#EDF4F7] bg-[#FBFDFF] px-4 py-3.5 sm:px-6">
           <button
             type="button"
             onClick={() => onBringToDiscussion(analysis.id)}
-            className="min-h-[38px] rounded-lg border border-[#D2E6EE] bg-white px-3.5 py-2 text-[12px] font-semibold text-[#0B2545] transition-colors hover:bg-[#F0F7FA]"
+            className="min-h-[44px] rounded-lg border border-[#D2E6EE] bg-white px-3.5 py-2 text-[12px] font-semibold text-[#0B2545] transition-colors hover:bg-[#F0F7FA] sm:min-h-[38px]"
           >
             Bawa ke Beda Pendapat
           </button>
@@ -212,7 +212,7 @@ export function ToolCallInspectorDrawer({
             type="button"
             disabled={isReviewed}
             onClick={() => onMarkReviewed(analysis.id)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#134074] px-4 py-2 text-[12px] font-semibold text-white transition-colors hover:bg-[#1D4E89] disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#134074] px-4 py-2 text-[12px] font-semibold text-white transition-colors hover:bg-[#1D4E89] disabled:opacity-50 sm:min-h-[38px]"
           >
             <Check className="size-4" aria-hidden="true" />
             <span>{isReviewed ? 'Sudah Ditinjau' : 'Tandai Ditinjau'}</span>

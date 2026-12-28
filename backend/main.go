@@ -5,16 +5,16 @@ import (
 	"database/sql"
 	"embed"
 	"errors"
-	"github.com/gin-gonic/gin"
-
-	"github.com/pressly/goose/v3"
-
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/pressly/goose/v3"
+
 	"trustbridge/db"
 )
 
@@ -25,6 +25,7 @@ type api struct {
 	pool   *sql.DB
 	q      *db.Queries
 	google *googleAuth
+	ai     *analysisService
 }
 
 func main() {
@@ -57,6 +58,10 @@ func run() error {
 		return err
 	}
 	a := api{pool: pool, q: db.New(pool), google: newGoogleAuth(os.Getenv("GOOGLE_CLIENT_ID"))}
+	a.ai, err = configureAI(ctx)
+	if err != nil {
+		return err
+	}
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	finished := make(chan struct{})
 	go func() { defer close(finished); a.runWorker(workerCtx) }()
@@ -102,16 +107,36 @@ func (a api) handler() http.Handler {
 	secure := v.Group("", a.session)
 	secure.GET("/me", a.me)
 	secure.PUT("/freelancer/profile", a.saveFreelancerProfile)
+	secure.GET("/freelancers", a.listFreelancers)
 	secure.GET("/admin/me", admin, func(c *gin.Context) { c.JSON(200, user(c)) })
 	projects := secure.Group("/projects", a.requireCompleteProfile)
 	projects.GET("", a.list)
 	projects.POST("", customer, a.create)
+	secure.GET("/workspace/projects", a.requireCompleteProfile, a.listWorkspaceProjects)
+	secure.GET("/open-projects", a.requireCompleteProfile, freelancerOnly, a.listOpenProjects)
+	secure.POST("/open-projects/:id/join", a.requireCompleteProfile, freelancerOnly, a.joinOpenProject)
 	project := projects.Group("/:id", a.member)
+	project.GET("/detail", a.getWorkspaceProjectDetail)
 	project.POST("/members", customer, a.invite)
+	project.DELETE("/members/:userId", customer, a.removeMember)
+	project.POST("/milestones/:milestoneId/fund", customer, a.fundMilestone)
+	project.POST("/milestones/:milestoneId/proof", freelancerOnly, a.submitMilestoneProof)
+	project.POST("/milestones/:milestoneId/approve", customer, a.approveMilestone)
+	project.POST("/milestones/:milestoneId/revision", customer, a.requestMilestoneRevision)
+	project.POST("/milestones/:milestoneId/dispute", customer, a.disputeMilestone)
+	project.POST("/offers", freelancerOnly, a.createOfferItem)
+	project.DELETE("/offers/:offerId", freelancerOnly, a.deleteOfferItem)
+	project.PATCH("/offers/:offerId/select", customer, a.toggleOfferSelection)
+	project.POST("/offers/approve", customer, a.approveOffer)
+	project.POST("/offers/reject", customer, a.rejectOffer)
 	project.GET("/pdf", a.pdf)
 	project.GET("/messages", a.listMessages)
 	project.POST("/messages", a.postMessage)
+	project.GET("/agreements/active", a.activeAgreement)
+	project.PUT("/ai-consent", a.consent)
 	project.POST("/analyses", a.enqueue)
+	project.GET("/analyses", a.analyses)
+	project.GET("/analyses/:job", a.analysis)
 	project.GET("/analyses/:job/events", a.events)
 	return http.NewCrossOriginProtection().Handler(r)
 }

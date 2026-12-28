@@ -15,7 +15,7 @@ export function AdminTopbar({ activeModuleTitle, onOpenMobileMenu }: AdminTopbar
             type="button"
             onClick={onOpenMobileMenu}
             aria-label="Buka menu navigasi"
-            className="grid min-h-[40px] min-w-[40px] shrink-0 place-items-center rounded-lg border border-[#DCEBF1] bg-white text-[#0B2545] hover:bg-[#E0F2F7] lg:hidden"
+            className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-lg border border-[#DCEBF1] bg-white text-[#0B2545] hover:bg-[#E0F2F7] lg:hidden"
           >
             <Menu className="size-4" aria-hidden="true" />
           </button>
@@ -41,7 +41,7 @@ export function AdminTopbar({ activeModuleTitle, onOpenMobileMenu }: AdminTopbar
 
           <Link
             to="/"
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#DCEBF1] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#134074] transition-colors hover:bg-[#E0F2F7]"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DCEBF1] bg-white px-3 py-1 text-[12px] font-semibold text-[#134074] transition-colors hover:bg-[#E0F2F7] sm:min-h-[34px] sm:px-2.5"
           >
             <ArrowLeft className="size-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">Beranda</span>

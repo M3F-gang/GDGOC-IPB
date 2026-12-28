@@ -21,12 +21,15 @@ import type { CustomerProjectState } from '../types'
 type Props = {
   projects: CustomerProjectState[]
   activeProjectId: string
-  searchQuery: string
+  searchQuery?: string
+  isLoading?: boolean
+  errorMessage?: string | null
+  onRetry?: () => void
   onOpenProject: (projectId: string) => void
-  onChatProject: (projectId: string) => void
+  onChatProject?: (projectId: string) => void
   onCreateNewClick: () => void
-  onFindCandidatesClick: () => void
-  onViewOffersClick: () => void
+  onFindCandidatesClick?: () => void
+  onViewOffersClick?: () => void
 }
 
 type Filter = 'semua' | 'aktif' | 'selesai'
@@ -44,14 +47,17 @@ function getProjectStageText(project: CustomerProjectState): { label: string; cl
   if (project.milestones.some((m) => m.status === 'Sengketa terbuka')) {
     return { label: 'Sengketa terbuka', cls: 'tbc-status tbc-status-danger' }
   }
-  if (project.offerStatus === 'Menunggu persetujuan Anda') {
-    return { label: 'Penawaran baru', cls: 'tbc-status tbc-status-warn' }
-  }
   if (project.milestones.some((m) => m.status === 'Menunggu tinjauan')) {
     return { label: 'Menunggu tinjauan', cls: 'tbc-status tbc-status-warn' }
   }
+  if (project.milestones.some((m) => m.status === 'Perlu revisi')) {
+    return { label: 'Perlu revisi', cls: 'tbc-status tbc-status-warn' }
+  }
   if (project.milestones.some((m) => m.status === 'Didanai (simulasi)')) {
     return { label: 'Dalam Proses', cls: 'tbc-status tbc-status-info' }
+  }
+  if (project.milestones.length === 0) {
+    return { label: 'Proyek chat', cls: 'tbc-status tbc-status-muted' }
   }
   return { label: 'Menunggu pendanaan', cls: 'tbc-status tbc-status-muted' }
 }
@@ -59,7 +65,10 @@ function getProjectStageText(project: CustomerProjectState): { label: string; cl
 export default function ProjectsListTab({
   projects,
   activeProjectId,
-  searchQuery,
+  searchQuery = '',
+  isLoading = false,
+  errorMessage = null,
+  onRetry,
   onOpenProject,
   onChatProject,
   onCreateNewClick,
@@ -197,18 +206,26 @@ export default function ProjectsListTab({
           <ArrowRight size={18} className="tbc-action-arrow" aria-hidden="true" />
         </button>
 
-        <button type="button" className="tbc-action-card" onClick={onFindCandidatesClick}>
+        <button
+          type="button"
+          className="tbc-action-card"
+          onClick={onFindCandidatesClick ?? onCreateNewClick}
+        >
           <span className="tbc-action-icon is-sky" aria-hidden="true">
             <Search size={20} strokeWidth={2.2} />
           </span>
           <span className="tbc-action-copy">
-            <strong>Cari Kandidat</strong>
+            <strong>Cari Freelancer</strong>
             <span>Temukan talenta sesuai kebutuhan Anda</span>
           </span>
           <ChevronRight size={18} className="tbc-action-arrow" aria-hidden="true" />
         </button>
 
-        <button type="button" className="tbc-action-card" onClick={onViewOffersClick}>
+        <button
+          type="button"
+          className="tbc-action-card"
+          onClick={onViewOffersClick ?? onCreateNewClick}
+        >
           <span className="tbc-action-icon is-sky" aria-hidden="true">
             <FileText size={20} strokeWidth={2.1} />
           </span>
@@ -259,7 +276,20 @@ export default function ProjectsListTab({
           </div>
         </div>
 
-        {filtered.length === 0 ? (
+        {isLoading ? (
+          <div className="tbc-surface-pad text-[13px] text-[#475569]">
+            Memuat daftar proyek dari server...
+          </div>
+        ) : errorMessage ? (
+          <div className="tbc-surface-pad grid gap-3 justify-items-start">
+            <p role="alert" className="tbc-notice-err m-0">{errorMessage}</p>
+            {onRetry && (
+              <button type="button" className="tbc-btn tbc-btn-secondary tbc-btn-sm" onClick={onRetry}>
+                Coba lagi
+              </button>
+            )}
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="tbc-surface-pad text-[13px] text-[#475569]">
             Belum ada proyek yang cocok dengan filter atau pencarian ini.
           </div>
@@ -289,7 +319,7 @@ export default function ProjectsListTab({
                   <div className="tbc-proj-info">
                     <h3>{proj.title}</h3>
                     <p className="tbc-proj-meta">
-                      <span className="tbc-project-id">{proj.id}</span>
+                      <span className="tbc-project-id">#{proj.id}</span>
                       <span>·</span>
                       <span>
                         Freelancer: <strong>{proj.freelancerLabel}</strong>
@@ -342,7 +372,7 @@ export default function ProjectsListTab({
                     <button
                       type="button"
                       className="tbc-btn tbc-btn-primary tbc-btn-sm"
-                      onClick={() => onChatProject(proj.id)}
+                      onClick={() => (onChatProject ? onChatProject(proj.id) : onOpenProject(proj.id))}
                     >
                       <MessageSquareText size={14} strokeWidth={2.2} aria-hidden="true" />
                       Chat

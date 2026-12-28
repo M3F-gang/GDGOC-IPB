@@ -9,16 +9,22 @@ import {
   UserPlus,
   Wallet,
 } from 'lucide-react'
-import { formatRupiah, matchCandidates } from '../data'
-import type { CustomerProjectState } from '../types'
+import { formatRupiah } from '../data'
+import type { FreelancerDirectoryItem } from '../../lib/workspaceApi'
 
 type Props = {
-  project: CustomerProjectState
-  onToggleInvite: (candidateId: string) => void
+  activeProjectId: number | null
+  activeProjectTitle: string | null
+  candidates: FreelancerDirectoryItem[]
+  isLoading: boolean
+  errorMessage: string | null
+  busyUserId: number | null
+  onRetry: () => void
+  onFilterChange: (filters: { q: string; maxRate: number }) => void
+  onToggleInvite: (candidate: FreelancerDirectoryItem) => Promise<void>
   onOpenChat?: () => void
 }
 
-type AvailabilityFilter = 'semua' | 'Tersedia' | 'Terbatas'
 type SortMode = 'rekomendasi' | 'tarif'
 
 function getInitials(name: string): string {
@@ -28,42 +34,79 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[1][0]).toUpperCase()
 }
 
+function splitSkills(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
+function getMatchReasons(candidate: FreelancerDirectoryItem, needText: string, maxRate: number): string[] {
+  const skills = splitSkills(candidate.skills)
+  const tokens = needText
+    .toLowerCase()
+    .split(/[^a-z0-9+]+/)
+    .filter((t) => t.length >= 2)
+  const matchedSkills = skills.filter((skill) =>
+    tokens.some((token) => skill.toLowerCase().includes(token) || token.includes(skill.toLowerCase())),
+  )
+
+  const reasons: string[] = []
+  if (matchedSkills.length > 0) {
+    reasons.push(`Cocok pada keahlian: ${matchedSkills.join(', ')}.`)
+  } else if (skills.length > 0) {
+    reasons.push(`Keahlian terdaftar: ${skills.slice(0, 3).join(', ')}.`)
+  }
+  if (maxRate > 0 && candidate.rate <= maxRate) {
+    reasons.push(`Tarif dasar (${formatRupiah(candidate.rate)}/fitur) masuk anggaran filter Anda.`)
+  }
+  reasons.push('Profil freelancer telah dilengkapi dan dapat langsung diundang ke proyek.')
+  return reasons
+}
+
 export default function CandidateFinderTab({
-  project,
+  activeProjectId,
+  activeProjectTitle,
+  candidates,
+  isLoading,
+  errorMessage,
+  busyUserId,
+  onRetry,
+  onFilterChange,
   onToggleInvite,
   onOpenChat,
 }: Props) {
   const [needText, setNeedText] = useState('')
-  const [budgetText, setBudgetText] = useState('2500000')
-  const [appliedNeed, setAppliedNeed] = useState(
-    'Website profil perusahaan responsif dengan React dan Tailwind CSS',
-  )
-  const [appliedBudget, setAppliedBudget] = useState(2_500_000)
-  const [availabilityFilter, setAvailabilityFilter] =
-    useState<AvailabilityFilter>('semua')
+  const [budgetText, setBudgetText] = useState('')
+  const [appliedNeed, setAppliedNeed] = useState('')
+  const [appliedBudget, setAppliedBudget] = useState(0)
   const [sortBy, setSortBy] = useState<SortMode>('rekomendasi')
-  const [selectedId, setSelectedId] = useState<string>(
-    () => project.candidates[0]?.id ?? '',
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [actionError, setActionError] = useState('')
+
+  const sorted = [...candidates].sort((a, b) =>
+    sortBy === 'tarif' ? a.rate - b.rate : 0,
   )
-
-  const matches = matchCandidates(project.candidates, appliedNeed, appliedBudget)
-    .filter(
-      ({ candidate }) =>
-        availabilityFilter === 'semua' ||
-        candidate.availability === availabilityFilter,
-    )
-    .sort((a, b) =>
-      sortBy === 'tarif' ? a.candidate.budgetMin - b.candidate.budgetMin : 0,
-    )
-
-  const activeMatch =
-    matches.find((m) => m.candidate.id === selectedId) ?? matches[0] ?? null
+  const activeCandidate =
+    sorted.find((c) => c.user_id === selectedId) ?? sorted[0] ?? null
 
   function handleSearch(event: FormEvent) {
     event.preventDefault()
-    setAppliedNeed(needText.trim())
+    const cleanNeed = needText.trim()
     const digits = budgetText.replace(/\D/g, '')
-    setAppliedBudget(digits ? Number(digits) : 0)
+    const maxRate = digits ? Number(digits) : 0
+    setAppliedNeed(cleanNeed)
+    setAppliedBudget(maxRate)
+    onFilterChange({ q: cleanNeed, maxRate })
+  }
+
+  async function handleInviteClick(candidate: FreelancerDirectoryItem) {
+    setActionError('')
+    try {
+      await onToggleInvite(candidate)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Gagal memperbarui undangan.')
+    }
   }
 
   return (
@@ -75,11 +118,12 @@ export default function CandidateFinderTab({
               Temukan Talenta Terbaik untuk <span>Proyek Anda</span>
             </h2>
             <p>
-              Cocokkan kebutuhan proyek dengan kandidat berdasarkan keahlian, anggaran, dan
-              ketersediaan.
+              {activeProjectTitle
+                ? `Undang freelancer langsung ke proyek #${activeProjectId} · ${activeProjectTitle}.`
+                : 'Jelajahi freelancer terdaftar berdasarkan keahlian dan tarif dasar.'}
             </p>
           </div>
-          <span className="tbc-status tbc-status-warn">Profil fiktif (demo)</span>
+          <span className="tbc-status tbc-status-ok">Direktori Aktif</span>
         </section>
 
         <form className="tbc-fl-search-row" onSubmit={handleSearch}>
@@ -89,16 +133,16 @@ export default function CandidateFinderTab({
               type="search"
               value={needText}
               onChange={(e) => setNeedText(e.target.value)}
-              placeholder='Cari keahlian, misal "React", "UI/UX", "Tailwind"...'
+              placeholder='Cari nama atau keahlian, misal "React", "UI/UX"...'
             />
           </label>
           <input
             className="tbc-fl-budget-input"
             inputMode="numeric"
-            aria-label="Anggaran maksimal"
+            aria-label="Tarif maksimal"
             value={budgetText}
             onChange={(e) => setBudgetText(e.target.value)}
-            placeholder="Maks. Rp"
+            placeholder="Maks. Rp/fitur"
           />
           <button type="submit" className="tbc-btn tbc-btn-primary tbc-fl-search-btn">
             Cari
@@ -106,76 +150,68 @@ export default function CandidateFinderTab({
         </form>
 
         <div className="tbc-fl-filter-bar">
-          <div className="tbc-filter-group" role="group" aria-label="Filter ketersediaan">
-            {(
-              [
-                ['semua', 'Semua'],
-                ['Tersedia', 'Tersedia'],
-                ['Terbatas', 'Terbatas'],
-              ] as [AvailabilityFilter, string][]
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                className={availabilityFilter === key ? 'tbc-pill-btn is-active' : 'tbc-pill-btn'}
-                onClick={() => setAvailabilityFilter(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="tbc-fl-sort-wrap">
-            <span>Ditemukan <strong>{matches.length}</strong> freelancer</span>
-            <select
-              aria-label="Urutkan freelancer"
-              className="tbc-sort-select"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortMode)}
-            >
-              <option value="rekomendasi">Urutkan: Rekomendasi</option>
-              <option value="tarif">Urutkan: Tarif terendah</option>
-            </select>
-          </div>
+          <span className="text-[12.5px] text-[#475569]">
+            Ditemukan <strong>{sorted.length}</strong> freelancer terdaftar
+          </span>
+          <select
+            aria-label="Urutkan freelancer"
+            className="tbc-sort-select"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as SortMode)}
+          >
+            <option value="rekomendasi">Urutkan: Rekomendasi</option>
+            <option value="tarif">Urutkan: Tarif terendah</option>
+          </select>
         </div>
 
+        {actionError && (
+          <p role="alert" className="tbc-notice-err m-0">{actionError}</p>
+        )}
+
         <section className="tbc-surface tbc-fl-list-card" aria-label="Daftar kandidat freelancer">
-          {matches.length === 0 ? (
+          {isLoading ? (
             <div className="tbc-surface-pad text-[13px] text-[#475569]">
-              Tidak ada freelancer yang cocok dengan filter ini.
+              Memuat direktori freelancer...
+            </div>
+          ) : errorMessage ? (
+            <div className="tbc-surface-pad grid gap-3 justify-items-start">
+              <p role="alert" className="tbc-notice-err m-0">{errorMessage}</p>
+              <button type="button" className="tbc-btn tbc-btn-secondary tbc-btn-sm" onClick={onRetry}>
+                Coba lagi
+              </button>
+            </div>
+          ) : sorted.length === 0 ? (
+            <div className="tbc-surface-pad text-[13px] text-[#475569]">
+              Belum ada freelancer yang cocok dengan filter pencarian ini.
             </div>
           ) : (
             <div className="tbc-fl-list">
-              {matches.map(({ candidate }) => {
-                const isSelected = activeMatch?.candidate.id === candidate.id
-                const shownSkills = candidate.skills.slice(0, 3)
-                const extraSkills = Math.max(0, candidate.skills.length - shownSkills.length)
+              {sorted.map((candidate) => {
+                const isSelected = activeCandidate?.user_id === candidate.user_id
+                const skills = splitSkills(candidate.skills)
+                const shownSkills = skills.slice(0, 3)
+                const extraSkills = Math.max(0, skills.length - shownSkills.length)
+                const busy = busyUserId === candidate.user_id
 
                 return (
                   <article
-                    key={candidate.id}
+                    key={candidate.user_id}
                     className={isSelected ? 'tbc-fl-item is-selected' : 'tbc-fl-item'}
-                    onClick={() => setSelectedId(candidate.id)}
+                    onClick={() => setSelectedId(candidate.user_id)}
                   >
                     <span className="tbc-fl-avatar" aria-hidden="true">
-                      {getInitials(candidate.displayName)}
+                      {getInitials(candidate.display_name)}
                     </span>
 
                     <div className="tbc-fl-item-info">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3>{candidate.displayName}</h3>
-                        <span
-                          className={
-                            candidate.availability === 'Tersedia'
-                              ? 'tbc-status tbc-status-ok'
-                              : 'tbc-status tbc-status-warn'
-                          }
-                        >
-                          {candidate.availability}
+                        <h3>{candidate.display_name}</h3>
+                        <span className={candidate.invited ? 'tbc-status tbc-status-info' : 'tbc-status tbc-status-ok'}>
+                          {candidate.invited ? 'Diundang' : 'Tersedia'}
                         </span>
                       </div>
-                      <p className="tbc-fl-role">{candidate.roleTitle}</p>
-                      <p className="tbc-fl-exp">{candidate.experience}</p>
+                      <p className="tbc-fl-role">Freelancer TrustBridge</p>
+                      <p className="tbc-fl-exp">{candidate.description || 'Deskripsi belum dicantumkan'}</p>
                     </div>
 
                     <div className="tbc-fl-skills-inline">
@@ -190,22 +226,23 @@ export default function CandidateFinderTab({
                     </div>
 
                     <div className="tbc-fl-price">
-                      <span>Mulai dari</span>
-                      <strong>{formatRupiah(candidate.budgetMin)}</strong>
+                      <span>Tarif dasar</span>
+                      <strong>{formatRupiah(candidate.rate)}</strong>
                     </div>
 
                     <div className="tbc-fl-item-actions">
                       <button
                         type="button"
+                        disabled={busy || !activeProjectId}
                         className={candidate.invited ? 'tbc-fl-heart is-active' : 'tbc-fl-heart'}
                         aria-label={
                           candidate.invited
-                            ? `Hapus ${candidate.displayName} dari favorit`
-                            : `Simpan ${candidate.displayName} ke favorit`
+                            ? `Hapus ${candidate.display_name} dari proyek`
+                            : `Undang ${candidate.display_name} ke proyek`
                         }
                         onClick={(e) => {
                           e.stopPropagation()
-                          onToggleInvite(candidate.id)
+                          void handleInviteClick(candidate)
                         }}
                       >
                         <Heart size={16} fill={candidate.invited ? 'currentColor' : 'none'} />
@@ -215,7 +252,7 @@ export default function CandidateFinderTab({
                         className="tbc-btn tbc-btn-primary tbc-btn-sm"
                         onClick={(e) => {
                           e.stopPropagation()
-                          setSelectedId(candidate.id)
+                          setSelectedId(candidate.user_id)
                         }}
                       >
                         Lihat Profil
@@ -229,52 +266,31 @@ export default function CandidateFinderTab({
         </section>
       </div>
 
-      {activeMatch && (
+      {activeCandidate && (
         <aside className="tbc-surface tbc-fl-detail" aria-label="Detail profil freelancer">
           <div className="tbc-fl-detail-head">
             <span className="tbc-fl-avatar is-lg" aria-hidden="true">
-              {getInitials(activeMatch.candidate.displayName)}
+              {getInitials(activeCandidate.display_name)}
             </span>
             <div className="min-w-0 flex-1">
-              <h2>{activeMatch.candidate.displayName}</h2>
-              <p>{activeMatch.candidate.roleTitle}</p>
-              <span
-                className={
-                  activeMatch.candidate.availability === 'Tersedia'
-                    ? 'tbc-status tbc-status-ok'
-                    : 'tbc-status tbc-status-warn'
-                }
-              >
-                {activeMatch.candidate.availability}
+              <h2>{activeCandidate.display_name}</h2>
+              <p>Freelancer TrustBridge</p>
+              <span className={activeCandidate.invited ? 'tbc-status tbc-status-info' : 'tbc-status tbc-status-ok'}>
+                {activeCandidate.invited ? 'Diundang' : 'Tersedia'}
               </span>
             </div>
-            <button
-              type="button"
-              className={activeMatch.candidate.invited ? 'tbc-fl-heart is-active' : 'tbc-fl-heart'}
-              aria-label={
-                activeMatch.candidate.invited
-                  ? 'Hapus dari favorit'
-                  : 'Simpan ke favorit'
-              }
-              onClick={() => onToggleInvite(activeMatch.candidate.id)}
-            >
-              <Heart size={16} fill={activeMatch.candidate.invited ? 'currentColor' : 'none'} />
-            </button>
           </div>
 
           <div className="tbc-fl-detail-stats">
             <div>
               <Briefcase size={15} className="text-[#0b63e5]" aria-hidden="true" />
-              <span>Pengalaman</span>
-              <strong>{activeMatch.candidate.experience}</strong>
+              <span>Profil</span>
+              <strong>{activeCandidate.description ? 'Lengkap' : 'Dasar'}</strong>
             </div>
             <div>
               <Wallet size={15} className="text-[#059669]" aria-hidden="true" />
-              <span>Kisaran Tarif</span>
-              <strong>
-                {formatRupiah(activeMatch.candidate.budgetMin)} -{' '}
-                {formatRupiah(activeMatch.candidate.budgetMax)}
-              </strong>
+              <span>Tarif dasar</span>
+              <strong>{formatRupiah(activeCandidate.rate)}/fitur</strong>
             </div>
           </div>
 
@@ -284,7 +300,7 @@ export default function CandidateFinderTab({
               Alasan Kecocokan
             </h3>
             <ul className="tbc-fl-reasons">
-              {activeMatch.reasons.map((reason) => (
+              {getMatchReasons(activeCandidate, appliedNeed, appliedBudget).map((reason) => (
                 <li key={reason}>
                   <CheckCircle2 size={14} className="text-[#059669]" aria-hidden="true" />
                   <span>{reason}</span>
@@ -296,20 +312,31 @@ export default function CandidateFinderTab({
           <div className="tbc-fl-detail-section">
             <h3>Keahlian</h3>
             <div className="flex flex-wrap gap-1.5">
-              {activeMatch.candidate.skills.map((skill) => (
-                <span key={skill} className="tbc-fl-skill-chip">
-                  {skill}
-                </span>
-              ))}
+              {splitSkills(activeCandidate.skills).length > 0 ? (
+                splitSkills(activeCandidate.skills).map((skill) => (
+                  <span key={skill} className="tbc-fl-skill-chip">
+                    {skill}
+                  </span>
+                ))
+              ) : (
+                <span className="text-[12.5px] text-[#64748b]">Belum ada keahlian dicantumkan.</span>
+              )}
             </div>
           </div>
 
-          <div className="tbc-fl-detail-section">
-            <h3>Catatan Portofolio</h3>
-            <p className="m-0 text-[12.5px] leading-relaxed text-[#475569]">
-              {activeMatch.candidate.portfolioNote}
-            </p>
-          </div>
+          {activeCandidate.portfolio_url && (
+            <div className="tbc-fl-detail-section">
+              <h3>Portofolio</h3>
+              <a
+                href={activeCandidate.portfolio_url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[12.5px] font-bold text-[#0369a1] break-all underline"
+              >
+                {activeCandidate.portfolio_url}
+              </a>
+            </div>
+          )}
 
           <div className="tbc-fl-detail-actions">
             {onOpenChat && (
@@ -324,15 +351,20 @@ export default function CandidateFinderTab({
             )}
             <button
               type="button"
+              disabled={busyUserId === activeCandidate.user_id || !activeProjectId}
               className={
-                activeMatch.candidate.invited
+                activeCandidate.invited
                   ? 'tbc-btn tbc-btn-danger tbc-btn-sm'
                   : 'tbc-btn tbc-btn-primary tbc-btn-sm'
               }
-              onClick={() => onToggleInvite(activeMatch.candidate.id)}
+              onClick={() => void handleInviteClick(activeCandidate)}
             >
               <UserPlus size={15} aria-hidden="true" />
-              {activeMatch.candidate.invited ? 'Batalkan Undangan' : 'Ajak ke Proyek'}
+              {busyUserId === activeCandidate.user_id
+                ? 'Memproses...'
+                : activeCandidate.invited
+                  ? 'Batalkan Undangan'
+                  : 'Ajak ke Proyek'}
             </button>
           </div>
         </aside>

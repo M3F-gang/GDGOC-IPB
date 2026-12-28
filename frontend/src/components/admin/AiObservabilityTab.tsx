@@ -75,7 +75,7 @@ export function AiObservabilityTab({
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
             placeholder="Cari ID log atau proyek..."
-            className="min-h-[38px] w-full rounded-lg border border-[#D2E6EE] bg-white py-1.5 pr-3 pl-9 text-[13px] text-[#0B2545] placeholder:text-[#627D98] focus:border-[#0096B4]"
+            className="min-h-[44px] w-full rounded-lg border border-[#D2E6EE] bg-white py-1.5 pr-3 pl-9 text-[13px] text-[#0B2545] placeholder:text-[#627D98] focus:border-[#0096B4] sm:min-h-[38px]"
           />
         </div>
 
@@ -88,7 +88,7 @@ export function AiObservabilityTab({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => setActiveFilter(option.key)}
-                className={`min-h-[34px] rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors ${
+                className={`min-h-[44px] rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors sm:min-h-[34px] ${
                   selected
                     ? 'border-[#134074] bg-[#134074] text-white'
                     : 'border-[#D2E6EE] bg-white text-[#4B6584] hover:bg-[#E0F2F7] hover:text-[#0B2545]'
@@ -127,7 +127,7 @@ export function AiObservabilityTab({
                         setSearchQuery('')
                         setActiveFilter('semua')
                       }}
-                      className="mt-2.5 min-h-[34px] rounded-lg border border-[#D2E6EE] bg-white px-3 py-1 text-[12px] font-semibold text-[#134074] hover:bg-[#E0F2F7]"
+                      className="mt-2.5 min-h-[44px] rounded-lg border border-[#D2E6EE] bg-white px-3 py-1 text-[12px] font-semibold text-[#134074] hover:bg-[#E0F2F7] sm:min-h-[34px]"
                     >
                       Reset Filter
                     </button>
@@ -191,7 +191,7 @@ export function AiObservabilityTab({
                             event.stopPropagation()
                             onInspectAnalysis(item.id, event.currentTarget)
                           }}
-                          className="min-h-[34px] rounded-lg border border-[#D2E6EE] bg-white px-3 py-1 text-[12px] font-semibold text-[#134074] transition-colors hover:bg-[#E0F2F7]"
+                          className="min-h-[44px] rounded-lg border border-[#D2E6EE] bg-white px-3 py-1 text-[12px] font-semibold text-[#134074] transition-colors hover:bg-[#E0F2F7] sm:min-h-[34px]"
                         >
                           Inspeksi
                         </button>

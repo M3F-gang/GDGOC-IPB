@@ -2,16 +2,22 @@ import { useState, type FormEvent } from 'react'
 import { detectAmbiguousPhrases, formatRupiah } from '../data'
 
 type Props = {
+  isSubmitting?: boolean
   onCreateDraftProject: (payload: {
     title: string
+    category: string
+    brief: string
     budget: number
     deadline: string
     revisionQuota: number
-  }) => void
+  }) => Promise<void>
 }
 
-export default function NewProjectTab({ onCreateDraftProject }: Props) {
+const CATEGORIES = ['Company Profile', 'Landing Page', 'Web App', 'Toko Online']
+
+export default function NewProjectTab({ isSubmitting = false, onCreateDraftProject }: Props) {
   const [title, setTitle] = useState('')
+  const [category, setCategory] = useState(CATEGORIES[0])
   const [brief, setBrief] = useState('')
   const [budget, setBudget] = useState('2000000')
   const [deadline, setDeadline] = useState('20 Januari 2027')
@@ -21,9 +27,9 @@ export default function NewProjectTab({ onCreateDraftProject }: Props) {
 
   const ambiguous = detectAmbiguousPhrases(brief)
   const numericBudget = Number(budget.replace(/\D/g, '')) || 0
-  const parsedRevision = Math.max(1, Number(revisionQuota) || 2)
+  const parsedRevision = Math.min(10, Math.max(1, Number(revisionQuota) || 2))
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (!title.trim() || !brief.trim()) {
       setErrorMsg('Lengkapi judul proyek dan deskripsi kebutuhan terlebih dahulu.')
@@ -34,17 +40,24 @@ export default function NewProjectTab({ onCreateDraftProject }: Props) {
       return
     }
     setErrorMsg('')
-    onCreateDraftProject({
-      title: title.trim(),
-      budget: numericBudget,
-      deadline: deadline.trim() || 'Menyesuaikan',
-      revisionQuota: parsedRevision,
-    })
-    setFeedback(
-      `Draf proyek "${title.trim()}" (${formatRupiah(numericBudget)}) disimpan ke riwayat untuk ditinjau freelancer.`,
-    )
-    setTitle('')
-    setBrief('')
+    setFeedback('')
+    try {
+      await onCreateDraftProject({
+        title: title.trim(),
+        category,
+        brief: brief.trim(),
+        budget: numericBudget,
+        deadline: deadline.trim() || 'Menyesuaikan',
+        revisionQuota: parsedRevision,
+      })
+      setFeedback(
+        `Proyek "${title.trim()}" (${formatRupiah(numericBudget)}) berhasil disimpan ke server.`,
+      )
+      setTitle('')
+      setBrief('')
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat proyek.')
+    }
   }
 
   return (
@@ -52,8 +65,8 @@ export default function NewProjectTab({ onCreateDraftProject }: Props) {
       <section className="tbc-surface" aria-labelledby="new-proj-heading">
         <div className="tbc-surface-head">
           <div>
-            <h2 id="new-proj-heading">Susun draf proyek baru</h2>
-            <p>Tuliskan kebutuhan, anggaran, tenggat, dan jatah revisi sebelum deal.</p>
+            <h2 id="new-proj-heading">Buat proyek baru</h2>
+            <p>Proyek dan milestone awal langsung tersimpan di server agar dapat dilihat freelancer.</p>
           </div>
         </div>
 
@@ -65,6 +78,7 @@ export default function NewProjectTab({ onCreateDraftProject }: Props) {
             Judul proyek
             <input
               className="tbc-input"
+              maxLength={120}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Contoh: Website Katalog Toko Roti 5 Halaman"
@@ -72,9 +86,23 @@ export default function NewProjectTab({ onCreateDraftProject }: Props) {
           </label>
 
           <label className="tbc-label">
+            Kategori proyek
+            <select
+              className="tbc-input"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              {CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+          </label>
+
+          <label className="tbc-label">
             Kebutuhan dan hasil yang diharapkan
             <textarea
               className="tbc-textarea min-h-[108px]"
+              maxLength={2000}
               value={brief}
               onChange={(e) => setBrief(e.target.value)}
               placeholder="Sebutkan jumlah halaman, fitur utama, dan hal yang tidak termasuk."
@@ -101,6 +129,7 @@ export default function NewProjectTab({ onCreateDraftProject }: Props) {
               Tenggat target
               <input
                 className="tbc-input"
+                maxLength={60}
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
               />
@@ -120,8 +149,8 @@ export default function NewProjectTab({ onCreateDraftProject }: Props) {
           </label>
 
           <div>
-            <button type="submit" className="tbc-btn tbc-btn-primary">
-              Simpan draf proyek
+            <button type="submit" disabled={isSubmitting} className="tbc-btn tbc-btn-primary">
+              {isSubmitting ? 'Menyimpan...' : 'Simpan & buat proyek'}
             </button>
           </div>
         </form>
@@ -146,22 +175,28 @@ export default function NewProjectTab({ onCreateDraftProject }: Props) {
 
           <div className="tbc-preview-2col">
             <div className="tbc-preview-cell">
+              <span className="tbc-preview-kicker">Kategori</span>
+              <strong className="text-[14px] text-[#0f172a]">{category}</strong>
+            </div>
+            <div className="tbc-preview-cell">
               <span className="tbc-preview-kicker">Anggaran awal</span>
               <strong className="text-[15px] text-[#0f172a]">
                 {numericBudget > 0 ? formatRupiah(numericBudget) : 'Belum diisi'}
               </strong>
             </div>
+          </div>
+
+          <div className="tbc-preview-2col">
             <div className="tbc-preview-cell">
               <span className="tbc-preview-kicker">Jatah revisi</span>
               <strong className="text-[15px] text-[#0f172a]">
                 {parsedRevision} putaran
               </strong>
             </div>
-          </div>
-
-          <div className="tbc-preview-block">
-            <span className="tbc-preview-kicker">Tenggat target</span>
-            <span className="font-semibold text-[#0f172a]">{deadline.trim() || 'Menyesuaikan'}</span>
+            <div className="tbc-preview-cell">
+              <span className="tbc-preview-kicker">Tenggat target</span>
+              <span className="font-semibold text-[#0f172a]">{deadline.trim() || 'Menyesuaikan'}</span>
+            </div>
           </div>
 
           <div className="tbc-preview-block">

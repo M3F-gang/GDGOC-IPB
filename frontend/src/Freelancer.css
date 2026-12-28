@@ -210,19 +210,8 @@
 .fl-msg.klien { background: white; border: 1px solid #cbd5e1; justify-self: start }
 .fl-msg.freelancer { background: var(--blue); color: white; justify-self: end }
 .fl-msg p { margin: 0; font-size: .92rem }
-.fl-msg-foot { display: flex; justify-content: space-between; align-items: center; gap: .75rem }
-.fl-analyze-btn { background: #fef3c7; color: #92400e; font-size: .75rem; padding: .2rem .5rem; border-radius: .35rem; font-weight: 600 }
+.fl-msg-foot { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap }
 
-.fl-ai-box {
-  background: #fffbeb;
-  border: 1px solid #fcd34d;
-  padding: .9rem;
-  border-radius: .6rem;
-  display: grid;
-  gap: .4rem;
-  font-size: .9rem;
-}
-.fl-ai-box ul { margin: .25rem 0; padding-left: 1.2rem }
 
 .fl-earn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem }
 .fl-earn-box { border: 1px solid #e2e8f0; padding: 1rem; border-radius: .6rem }
@@ -319,22 +308,7 @@
   gap: 16px;
   align-items: start;
 }
-.fl-ai-panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.fl-ai-panel-head h3 {
-  margin: 0;
-  font-size: 1rem;
-}
-.fl-offer-box {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid #e2e8f0;
-}
+
 .fl-offer-box h4 {
   margin: 0 0 4px;
   font-size: 0.92rem;
@@ -344,6 +318,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 6px 0;
   font-size: 0.86rem;
 }
@@ -406,4 +382,63 @@
 .tbc-app.fl-ocean .tbc-foot-link:hover {
   background: #f0f9ff;
   color: #0369a1;
+}
+
+@media (max-width: 1024px) {
+  .tbc-app.fl-ocean .tbc-rail-foot {
+    margin-top: 0;
+    padding-top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .tbc-app.fl-ocean .tbc-foot-link {
+    width: auto;
+    min-height: 44px;
+    padding: 8px 10px;
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .fl-card,
+  .fl-item,
+  .fl-open-card {
+    padding: 1rem;
+  }
+
+  .fl-inline-form {
+    flex-direction: column;
+  }
+
+  .fl-inline-form input {
+    min-width: 0;
+    width: 100%;
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .fl-inline-form button,
+  .fl-filter-row button,
+  .fl-project-tabs button,
+  .fl-open-card button,
+  .fl-ai-close {
+    min-height: 44px;
+  }
+
+  .fl-inline-form button,
+  .fl-chat-head select {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .fl-msg {
+    max-width: 92%;
+  }
+
+  .fl-earn-grid {
+    grid-template-columns: 1fr;
+  }
 }
