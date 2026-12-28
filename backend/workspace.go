@@ -1,0 +1,763 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/gin-gonic/gin"
+)
+
+type workspaceClause struct {
+	ID     int64  `json:"id"`
+	Code   string `json:"code"`
+	Title  string `json:"title"`
+	Detail string `json:"detail"`
+}
+
+type workspaceMilestone struct {
+	ID             int64  `json:"id"`
+	Title          string `json:"title"`
+	Deliverable    string `json:"deliverable"`
+	Criteria       string `json:"criteria"`
+	Amount         uint32 `json:"amount"`
+	DueDate        string `json:"due_date"`
+	Status         string `json:"status"`
+	EvidenceURL    string `json:"evidence_url"`
+	EvidenceNote   string `json:"evidence_note"`
+	ClientFeedback string `json:"client_feedback"`
+}
+
+type workspaceEvent struct {
+	ID        int64     `json:"id"`
+	Version   string    `json:"version"`
+	Actor     string    `json:"actor"`
+	Action    string    `json:"action"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type workspaceProject struct {
+	ID               int64                `json:"id"`
+	Name             string               `json:"name"`
+	Category         string               `json:"category"`
+	Scope            string               `json:"scope"`
+	Budget           uint32               `json:"budget"`
+	Deadline         string               `json:"deadline"`
+	RevisionQuota    uint32               `json:"revision_quota"`
+	RevisionsUsed    uint32               `json:"revisions_used"`
+	AgreementVersion string               `json:"agreement_version"`
+	ClientName       string               `json:"client_name"`
+	FreelancerLabel  string               `json:"freelancer_label"`
+	HasFreelancer    bool                 `json:"has_freelancer"`
+	CreatedAt        time.Time            `json:"created_at"`
+	Clauses          []workspaceClause    `json:"clauses"`
+	Milestones       []workspaceMilestone `json:"milestones"`
+	Events           []workspaceEvent     `json:"events"`
+}
+
+type openProjectItem struct {
+	ID            int64     `json:"id"`
+	Name          string    `json:"name"`
+	ClientName    string    `json:"client_name"`
+	Category      string    `json:"category"`
+	Scope         string    `json:"scope"`
+	Budget        uint32    `json:"budget"`
+	Deadline      string    `json:"deadline"`
+	RevisionQuota uint32    `json:"revision_quota"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+type freelancerDirectoryItem struct {
+	UserID       int64  `json:"user_id"`
+	DisplayName  string `json:"display_name"`
+	Skills       string `json:"skills"`
+	Rate         uint32 `json:"rate"`
+	Description  string `json:"description"`
+	PortfolioURL string `json:"portfolio_url"`
+	Invited      bool   `json:"invited"`
+}
+
+func freelancerOnly(c *gin.Context) {
+	if user(c).Role != "Freelancer" {
+		fail(c, 403, "Khusus freelancer.")
+	}
+}
+
+func normalizeCategory(raw string) string {
+	switch strings.TrimSpace(raw) {
+	case "Company Profile", "Landing Page", "Web App", "Toko Online":
+		return strings.TrimSpace(raw)
+	default:
+		return "Company Profile"
+	}
+}
+
+func formatRupiahSimple(n uint32) string {
+	s := strconv.FormatUint(uint64(n), 10)
+	if len(s) <= 3 {
+		return "Rp" + s
+	}
+	var out strings.Builder
+	rem := len(s) % 3
+	if rem > 0 {
+		out.WriteString(s[:rem])
+		out.WriteByte('.')
+	}
+	for i := rem; i < len(s); i += 3 {
+		if i > rem {
+			out.WriteByte('.')
+		}
+		out.WriteString(s[i : i+3])
+	}
+	return "Rp" + out.String()
+}
+
+func (a api) listFreelancers(c *gin.Context) {
+	ctx := c.Request.Context()
+	query := strings.ToLower(strings.TrimSpace(c.Query("q")))
+	var maxRate uint64
+	if rawRate := strings.TrimSpace(c.Query("max_rate")); rawRate != "" {
+		parsed, err := strconv.ParseUint(rawRate, 10, 32)
+		if err != nil {
+			fail(c, 400, "Parameter max_rate tidak valid.")
+			return
+		}
+		maxRate = parsed
+	}
+
+	invitedMap := map[int64]bool{}
+	if rawProj := strings.TrimSpace(c.Query("project_id")); rawProj != "" {
+		projID, err := strconv.ParseInt(rawProj, 10, 64)
+		if err != nil || projID <= 0 {
+			fail(c, 400, "Parameter project_id tidak valid.")
+			return
+		}
+		var memberCheck int64
+		err = a.pool.QueryRowContext(
+			ctx,
+			`SELECT project_id FROM members WHERE project_id = ? AND user_id = ?`,
+			projID,
+			user(c).ID,
+		).Scan(&memberCheck)
+		if errors.Is(err, sql.ErrNoRows) {
+			fail(c, 404, "Proyek tidak ditemukan.")
+			return
+		}
+		if failed(c, err) {
+			return
+		}
+		mRows, err := a.pool.QueryContext(
+			ctx,
+			`SELECT m.user_id FROM members m JOIN users u ON u.id = m.user_id WHERE m.project_id = ? AND u.role = 'Freelancer'`,
+			projID,
+		)
+		if failed(c, err) {
+			return
+		}
+		defer mRows.Close()
+		for mRows.Next() {
+			var uid int64
+			if failed(c, mRows.Scan(&uid)) {
+				return
+			}
+			invitedMap[uid] = true
+		}
+		if failed(c, mRows.Err()) {
+			return
+		}
+	}
+
+	rows, err := a.pool.QueryContext(
+		ctx,
+		`SELECT f.user_id, f.display_name, f.skills, f.rate, f.description, f.portfolio_url
+		 FROM freelancer_profiles f
+		 JOIN users u ON u.id = f.user_id
+		 WHERE u.role = 'Freelancer'
+		 ORDER BY f.user_id DESC`,
+	)
+	if failed(c, err) {
+		return
+	}
+	defer rows.Close()
+
+	out := make([]freelancerDirectoryItem, 0)
+	for rows.Next() {
+		var item freelancerDirectoryItem
+		if failed(c, rows.Scan(&item.UserID, &item.DisplayName, &item.Skills, &item.Rate, &item.Description, &item.PortfolioURL)) {
+			return
+		}
+		if maxRate > 0 && uint64(item.Rate) > maxRate {
+			continue
+		}
+		if query != "" {
+			haystack := strings.ToLower(item.DisplayName + " " + item.Skills + " " + item.Description)
+			matched := false
+			for _, token := range strings.Fields(query) {
+				if len(token) >= 2 && strings.Contains(haystack, token) {
+					matched = true
+					break
+				}
+			}
+			if !matched && !strings.Contains(haystack, query) {
+				continue
+			}
+		}
+		item.Invited = invitedMap[item.UserID]
+		out = append(out, item)
+	}
+	if failed(c, rows.Err()) {
+		return
+	}
+	c.JSON(200, out)
+}
+
+func (a api) listWorkspaceProjects(c *gin.Context) {
+	ctx := c.Request.Context()
+	rows, err := a.pool.QueryContext(
+		ctx,
+		`SELECT p.id, p.name, p.category, p.scope, p.budget, p.deadline,
+		        p.revision_quota, p.revisions_used, p.agreement_version, p.created_at
+		 FROM projects p
+		 JOIN members m ON m.project_id = p.id
+		 WHERE m.user_id = ?
+		 ORDER BY p.id DESC`,
+		user(c).ID,
+	)
+	if failed(c, err) {
+		return
+	}
+	defer rows.Close()
+
+	projects := make([]workspaceProject, 0)
+	for rows.Next() {
+		var p workspaceProject
+		if failed(c, rows.Scan(
+			&p.ID, &p.Name, &p.Category, &p.Scope, &p.Budget, &p.Deadline,
+			&p.RevisionQuota, &p.RevisionsUsed, &p.AgreementVersion, &p.CreatedAt,
+		)) {
+			return
+		}
+		p.Clauses = make([]workspaceClause, 0)
+		p.Milestones = make([]workspaceMilestone, 0)
+		p.Events = make([]workspaceEvent, 0)
+		projects = append(projects, p)
+	}
+	if failed(c, rows.Err()) {
+		return
+	}
+
+	for i := range projects {
+		if failed(c, a.hydrateWorkspaceProject(ctx, &projects[i])) {
+			return
+		}
+	}
+	c.JSON(200, projects)
+}
+
+func (a api) getWorkspaceProjectDetail(c *gin.Context) {
+	ctx := c.Request.Context()
+	base := project(c)
+	var p workspaceProject
+	err := a.pool.QueryRowContext(
+		ctx,
+		`SELECT id, name, category, scope, budget, deadline,
+		        revision_quota, revisions_used, agreement_version, created_at
+		 FROM projects
+		 WHERE id = ?`,
+		base.ID,
+	).Scan(
+		&p.ID, &p.Name, &p.Category, &p.Scope, &p.Budget, &p.Deadline,
+		&p.RevisionQuota, &p.RevisionsUsed, &p.AgreementVersion, &p.CreatedAt,
+	)
+	if failed(c, err) {
+		return
+	}
+	p.Clauses = make([]workspaceClause, 0)
+	p.Milestones = make([]workspaceMilestone, 0)
+	p.Events = make([]workspaceEvent, 0)
+	if failed(c, a.hydrateWorkspaceProject(ctx, &p)) {
+		return
+	}
+	c.JSON(200, p)
+}
+
+func (a api) hydrateWorkspaceProject(ctx context.Context, p *workspaceProject) error {
+	mRows, err := a.pool.QueryContext(
+		ctx,
+		`SELECT u.role, u.name, COALESCE(f.display_name, '')
+		 FROM members m
+		 JOIN users u ON u.id = m.user_id
+		 LEFT JOIN freelancer_profiles f ON f.user_id = u.id
+		 WHERE m.project_id = ?
+		 ORDER BY u.id ASC`,
+		p.ID,
+	)
+	if err != nil {
+		return err
+	}
+	defer mRows.Close()
+	freelancers := make([]string, 0)
+	for mRows.Next() {
+		var role, name, displayName string
+		if err := mRows.Scan(&role, &name, &displayName); err != nil {
+			return err
+		}
+		if role == "Pelanggan biasa" && p.ClientName == "" {
+			p.ClientName = name
+		}
+		if role == "Freelancer" {
+			if strings.TrimSpace(displayName) != "" {
+				freelancers = append(freelancers, displayName)
+			} else {
+				freelancers = append(freelancers, name)
+			}
+		}
+	}
+	if err := mRows.Err(); err != nil {
+		return err
+	}
+	if p.ClientName == "" {
+		p.ClientName = "Pelanggan"
+	}
+	if len(freelancers) > 0 {
+		p.HasFreelancer = true
+		p.FreelancerLabel = strings.Join(freelancers, ", ")
+	} else {
+		p.FreelancerLabel = "Belum ditugaskan"
+	}
+
+	cRows, err := a.pool.QueryContext(
+		ctx,
+		`SELECT id, code, title, detail FROM project_clauses WHERE project_id = ? ORDER BY id ASC`,
+		p.ID,
+	)
+	if err != nil {
+		return err
+	}
+	defer cRows.Close()
+	for cRows.Next() {
+		var cl workspaceClause
+		if err := cRows.Scan(&cl.ID, &cl.Code, &cl.Title, &cl.Detail); err != nil {
+			return err
+		}
+		p.Clauses = append(p.Clauses, cl)
+	}
+	if err := cRows.Err(); err != nil {
+		return err
+	}
+
+	msRows, err := a.pool.QueryContext(
+		ctx,
+		`SELECT id, title, deliverable, criteria, amount, due_date, status,
+		        evidence_url, evidence_note, client_feedback
+		 FROM project_milestones
+		 WHERE project_id = ?
+		 ORDER BY id ASC`,
+		p.ID,
+	)
+	if err != nil {
+		return err
+	}
+	defer msRows.Close()
+	for msRows.Next() {
+		var ms workspaceMilestone
+		if err := msRows.Scan(
+			&ms.ID, &ms.Title, &ms.Deliverable, &ms.Criteria, &ms.Amount,
+			&ms.DueDate, &ms.Status, &ms.EvidenceURL, &ms.EvidenceNote, &ms.ClientFeedback,
+		); err != nil {
+			return err
+		}
+		p.Milestones = append(p.Milestones, ms)
+	}
+	if err := msRows.Err(); err != nil {
+		return err
+	}
+
+	eRows, err := a.pool.QueryContext(
+		ctx,
+		`SELECT id, version, actor, action, created_at
+		 FROM project_events
+		 WHERE project_id = ?
+		 ORDER BY id DESC
+		 LIMIT 100`,
+		p.ID,
+	)
+	if err != nil {
+		return err
+	}
+	defer eRows.Close()
+	for eRows.Next() {
+		var ev workspaceEvent
+		if err := eRows.Scan(&ev.ID, &ev.Version, &ev.Actor, &ev.Action, &ev.CreatedAt); err != nil {
+			return err
+		}
+		p.Events = append(p.Events, ev)
+	}
+	return eRows.Err()
+}
+
+func (a api) listOpenProjects(c *gin.Context) {
+	ctx := c.Request.Context()
+	category := strings.TrimSpace(c.Query("category"))
+	rows, err := a.pool.QueryContext(
+		ctx,
+		`SELECT p.id, p.name, p.category, p.scope, p.budget, p.deadline, p.revision_quota, p.created_at,
+		        COALESCE((
+		          SELECT u.name FROM members m2
+		          JOIN users u ON u.id = m2.user_id
+		          WHERE m2.project_id = p.id AND u.role = 'Pelanggan biasa'
+		          ORDER BY u.id ASC LIMIT 1
+		        ), 'Pelanggan') AS client_name
+		 FROM projects p
+		 WHERE NOT EXISTS (
+		   SELECT 1 FROM members mf
+		   JOIN users uf ON uf.id = mf.user_id
+		   WHERE mf.project_id = p.id AND uf.role = 'Freelancer'
+		 )
+		 ORDER BY p.id DESC`,
+	)
+	if failed(c, err) {
+		return
+	}
+	defer rows.Close()
+
+	out := make([]openProjectItem, 0)
+	for rows.Next() {
+		var item openProjectItem
+		if failed(c, rows.Scan(
+			&item.ID, &item.Name, &item.Category, &item.Scope, &item.Budget,
+			&item.Deadline, &item.RevisionQuota, &item.CreatedAt, &item.ClientName,
+		)) {
+			return
+		}
+		if category != "" && category != "Semua" && item.Category != category {
+			continue
+		}
+		out = append(out, item)
+	}
+	if failed(c, rows.Err()) {
+		return
+	}
+	c.JSON(200, out)
+}
+
+func (a api) joinOpenProject(c *gin.Context) {
+	projID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || projID <= 0 {
+		fail(c, 400, "ID proyek tidak valid.")
+		return
+	}
+	ctx := c.Request.Context()
+	u := user(c)
+
+	tx, err := a.pool.BeginTx(ctx, nil)
+	if failed(c, err) {
+		return
+	}
+	defer tx.Rollback()
+
+	var version string
+	err = tx.QueryRowContext(ctx, `SELECT agreement_version FROM projects WHERE id = ? FOR UPDATE`, projID).Scan(&version)
+	if failed(c, err) {
+		return
+	}
+
+	var existingFreelancer int64
+	err = tx.QueryRowContext(
+		ctx,
+		`SELECT m.user_id FROM members m
+		 JOIN users u ON u.id = m.user_id
+		 WHERE m.project_id = ? AND u.role = 'Freelancer'
+		 LIMIT 1`,
+		projID,
+	).Scan(&existingFreelancer)
+	if err == nil {
+		fail(c, 409, "Proyek sudah diambil freelancer lain.")
+		return
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		failed(c, err)
+		return
+	}
+
+	if _, err = tx.ExecContext(ctx, `INSERT INTO members (project_id, user_id) VALUES (?, ?)`, projID, u.ID); failed(c, err) {
+		return
+	}
+	if _, err = tx.ExecContext(
+		ctx,
+		`INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Freelancer', ?)`,
+		projID,
+		version,
+		fmt.Sprintf("%s mengambil proyek melalui Cari Proyek.", u.Name),
+	); failed(c, err) {
+		return
+	}
+	if failed(c, tx.Commit()) {
+		return
+	}
+	c.JSON(200, gin.H{"id": projID})
+}
+
+func (a api) removeMember(c *gin.Context) {
+	targetID, err := strconv.ParseInt(c.Param("userId"), 10, 64)
+	if err != nil || targetID <= 0 {
+		fail(c, 400, "ID anggota tidak valid.")
+		return
+	}
+	p := project(c)
+	if targetID == user(c).ID {
+		fail(c, 400, "Pemilik proyek tidak dapat menghapus diri sendiri.")
+		return
+	}
+	ctx := c.Request.Context()
+	res, err := a.pool.ExecContext(
+		ctx,
+		`DELETE m FROM members m
+		 JOIN users u ON u.id = m.user_id
+		 WHERE m.project_id = ? AND m.user_id = ? AND u.role = 'Freelancer'`,
+		p.ID,
+		targetID,
+	)
+	if failed(c, err) {
+		return
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		fail(c, 404, "Anggota freelancer tidak ditemukan pada proyek ini.")
+		return
+	}
+	c.Status(204)
+}
+
+func (a api) loadMilestoneForUpdate(c *gin.Context, tx *sql.Tx) (int64, string, string, uint32, string, bool) {
+	msID, err := strconv.ParseInt(c.Param("milestoneId"), 10, 64)
+	if err != nil || msID <= 0 {
+		fail(c, 400, "ID milestone tidak valid.")
+		return 0, "", "", 0, "", false
+	}
+	p := project(c)
+	var title, status, version string
+	var amount uint32
+	err = tx.QueryRowContext(
+		c.Request.Context(),
+		`SELECT m.title, m.status, m.amount, p.agreement_version
+		 FROM project_milestones m
+		 JOIN projects p ON p.id = m.project_id
+		 WHERE m.id = ? AND m.project_id = ?
+		 FOR UPDATE`,
+		msID,
+		p.ID,
+	).Scan(&title, &status, &amount, &version)
+	if failed(c, err) {
+		return 0, "", "", 0, "", false
+	}
+	return msID, title, status, amount, version, true
+}
+
+func (a api) fundMilestone(c *gin.Context) {
+	ctx := c.Request.Context()
+	tx, err := a.pool.BeginTx(ctx, nil)
+	if failed(c, err) {
+		return
+	}
+	defer tx.Rollback()
+
+	msID, title, status, amount, version, ok := a.loadMilestoneForUpdate(c, tx)
+	if !ok {
+		return
+	}
+	if status != "Menunggu pendanaan" {
+		fail(c, 409, "Milestone tidak dalam status menunggu pendanaan.")
+		return
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE project_milestones SET status = 'Didanai (simulasi)' WHERE id = ? AND project_id = ?`, msID, project(c).ID); failed(c, err) {
+		return
+	}
+	action := fmt.Sprintf("Pendanaan simulasi %s dicatat untuk %s.", formatRupiahSimple(amount), title)
+	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Klien', ?)`, project(c).ID, version, action); failed(c, err) {
+		return
+	}
+	if failed(c, tx.Commit()) {
+		return
+	}
+	c.JSON(200, gin.H{"id": msID, "status": "Didanai (simulasi)"})
+}
+
+func (a api) submitMilestoneProof(c *gin.Context) {
+	var in struct {
+		EvidenceURL  string `json:"evidence_url" binding:"required"`
+		EvidenceNote string `json:"evidence_note"`
+	}
+	if !bind(c, &in) {
+		return
+	}
+	evidenceURL := strings.TrimSpace(in.EvidenceURL)
+	evidenceNote := strings.TrimSpace(in.EvidenceNote)
+	if !validPortfolio(evidenceURL) {
+		fail(c, 400, "Masukkan tautan bukti lengkap yang diawali https:// atau http://.")
+		return
+	}
+	if utf8.RuneCountInString(evidenceNote) > 1000 {
+		fail(c, 400, "Catatan bukti maksimal 1.000 karakter.")
+		return
+	}
+	ctx := c.Request.Context()
+	tx, err := a.pool.BeginTx(ctx, nil)
+	if failed(c, err) {
+		return
+	}
+	defer tx.Rollback()
+
+	msID, title, status, _, version, ok := a.loadMilestoneForUpdate(c, tx)
+	if !ok {
+		return
+	}
+	if status != "Didanai (simulasi)" && status != "Perlu revisi" {
+		fail(c, 409, "Bukti hasil hanya dapat dikirim saat milestone aktif atau perlu revisi.")
+		return
+	}
+	if _, err = tx.ExecContext(
+		ctx,
+		`UPDATE project_milestones SET status = 'Menunggu tinjauan', evidence_url = ?, evidence_note = ? WHERE id = ? AND project_id = ?`,
+		evidenceURL, evidenceNote, msID, project(c).ID,
+	); failed(c, err) {
+		return
+	}
+	action := fmt.Sprintf("Mengirim bukti hasil untuk %s.", title)
+	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Freelancer', ?)`, project(c).ID, version, action); failed(c, err) {
+		return
+	}
+	if failed(c, tx.Commit()) {
+		return
+	}
+	c.JSON(200, gin.H{"id": msID, "status": "Menunggu tinjauan"})
+}
+
+func (a api) approveMilestone(c *gin.Context) {
+	ctx := c.Request.Context()
+	tx, err := a.pool.BeginTx(ctx, nil)
+	if failed(c, err) {
+		return
+	}
+	defer tx.Rollback()
+
+	msID, title, status, amount, version, ok := a.loadMilestoneForUpdate(c, tx)
+	if !ok {
+		return
+	}
+	if status != "Menunggu tinjauan" {
+		fail(c, 409, "Milestone belum siap disetujui.")
+		return
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE project_milestones SET status = 'Disetujui' WHERE id = ? AND project_id = ?`, msID, project(c).ID); failed(c, err) {
+		return
+	}
+	action := fmt.Sprintf("Menyetujui bukti hasil dan melepas dana simulasi %s untuk %s.", formatRupiahSimple(amount), title)
+	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Klien', ?)`, project(c).ID, version, action); failed(c, err) {
+		return
+	}
+	if failed(c, tx.Commit()) {
+		return
+	}
+	c.JSON(200, gin.H{"id": msID, "status": "Disetujui"})
+}
+
+func (a api) requestMilestoneRevision(c *gin.Context) {
+	var in struct {
+		Note string `json:"note" binding:"required"`
+	}
+	if !bind(c, &in) {
+		return
+	}
+	note := strings.TrimSpace(in.Note)
+	if note == "" || utf8.RuneCountInString(note) > 1000 {
+		fail(c, 400, "Tuliskan catatan revisi (1 sampai 1.000 karakter).")
+		return
+	}
+	ctx := c.Request.Context()
+	tx, err := a.pool.BeginTx(ctx, nil)
+	if failed(c, err) {
+		return
+	}
+	defer tx.Rollback()
+
+	msID, title, status, _, version, ok := a.loadMilestoneForUpdate(c, tx)
+	if !ok {
+		return
+	}
+	if status != "Menunggu tinjauan" {
+		fail(c, 409, "Revisi hanya dapat diminta saat milestone menunggu tinjauan.")
+		return
+	}
+	if _, err = tx.ExecContext(
+		ctx,
+		`UPDATE project_milestones SET status = 'Perlu revisi', client_feedback = ? WHERE id = ? AND project_id = ?`,
+		note, msID, project(c).ID,
+	); failed(c, err) {
+		return
+	}
+	if _, err = tx.ExecContext(
+		ctx,
+		`UPDATE projects SET revisions_used = LEAST(revision_quota, revisions_used + 1) WHERE id = ?`,
+		project(c).ID,
+	); failed(c, err) {
+		return
+	}
+	action := fmt.Sprintf("Meminta revisi pada %s: %s", title, note)
+	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Klien', ?)`, project(c).ID, version, action); failed(c, err) {
+		return
+	}
+	if failed(c, tx.Commit()) {
+		return
+	}
+	c.JSON(200, gin.H{"id": msID, "status": "Perlu revisi"})
+}
+
+func (a api) disputeMilestone(c *gin.Context) {
+	var in struct {
+		Reason string `json:"reason" binding:"required"`
+	}
+	if !bind(c, &in) {
+		return
+	}
+	reason := strings.TrimSpace(in.Reason)
+	if reason == "" || utf8.RuneCountInString(reason) > 1000 {
+		fail(c, 400, "Tuliskan alasan perbedaan pendapat (1 sampai 1.000 karakter).")
+		return
+	}
+	ctx := c.Request.Context()
+	tx, err := a.pool.BeginTx(ctx, nil)
+	if failed(c, err) {
+		return
+	}
+	defer tx.Rollback()
+
+	msID, title, status, _, version, ok := a.loadMilestoneForUpdate(c, tx)
+	if !ok {
+		return
+	}
+	if status != "Menunggu tinjauan" {
+		fail(c, 409, "Perbedaan pendapat hanya dapat diajukan saat milestone menunggu tinjauan.")
+		return
+	}
+	if _, err = tx.ExecContext(
+		ctx,
+		`UPDATE project_milestones SET status = 'Sengketa terbuka', client_feedback = ? WHERE id = ? AND project_id = ?`,
+		reason, msID, project(c).ID,
+	); failed(c, err) {
+		return
+	}
+	action := fmt.Sprintf("Mengajukan perbedaan pendapat pada %s: %s", title, reason)
+	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Klien', ?)`, project(c).ID, version, action); failed(c, err) {
+		return
+	}
+	if failed(c, tx.Commit()) {
+		return
+	}
+	c.JSON(200, gin.H{"id": msID, "status": "Sengketa terbuka"})
+}
