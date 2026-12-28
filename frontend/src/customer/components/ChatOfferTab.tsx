@@ -4,11 +4,11 @@ import { useProfile } from '../../accounts'
 import {
   formatChatTime,
   useCreateProject,
-  useInviteFreelancer,
   useMyProjects,
   useProjectMessages,
   useSendProjectMessage,
 } from '../../lib/chatApi'
+import { useFreelancers, useInviteFreelancerById } from '../../lib/workspaceApi'
 import {
   calculateSelectedOfferTotal,
   detectAmbiguousPhrases,
@@ -61,7 +61,7 @@ export default function ChatOfferTab({
   const [errorMsg, setErrorMsg] = useState('')
   const [feedback, setFeedback] = useState('')
   const [newProjName, setNewProjName] = useState('')
-  const [inviteEmail, setInviteEmail] = useState('')
+  const [selectedFreelancerId, setSelectedFreelancerId] = useState('')
   const chatEndRef = useRef<HTMLDivElement>(null)
 
   const { data: account } = useProfile()
@@ -81,7 +81,19 @@ export default function ChatOfferTab({
   const liveMessagesQuery = useProjectMessages(liveProjectId)
   const sendLiveMessage = useSendProjectMessage()
   const createProject = useCreateProject()
-  const inviteFreelancer = useInviteFreelancer()
+  const inviteFreelancerById = useInviteFreelancerById()
+  const freelancersQuery = useFreelancers(
+    isLoggedIn && isCustomerAccount && liveProjectId !== null,
+    { projectId: liveProjectId },
+  )
+  const freelancers = freelancersQuery.data ?? []
+  const availableFreelancers = freelancers.filter((f) => !f.invited)
+  const effectiveFreelancerId =
+    availableFreelancers.some((f) => String(f.user_id) === selectedFreelancerId)
+      ? selectedFreelancerId
+      : availableFreelancers[0]
+        ? String(availableFreelancers[0].user_id)
+        : ''
 
   const usingLiveChat = isLoggedIn && liveProjectId !== null
   const displayMessages = usingLiveChat
@@ -158,7 +170,7 @@ export default function ChatOfferTab({
       const created = await createProject.mutateAsync(clean)
       onSelectProjectId?.(created.id)
       setNewProjName('')
-      setFeedback(`Proyek #${created.id} dibuat. Undang freelancer lewat email untuk mulai chat.`)
+      setFeedback(`Proyek #${created.id} dibuat. Pilih freelancer dari daftar lalu klik Undang untuk mulai chat.`)
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat proyek.')
     }
@@ -166,12 +178,19 @@ export default function ChatOfferTab({
 
   async function handleInvite(event: FormEvent) {
     event.preventDefault()
-    if (!liveProjectId || !inviteEmail.trim()) return
+    if (!liveProjectId || !effectiveFreelancerId) return
+    const target = availableFreelancers.find((f) => String(f.user_id) === effectiveFreelancerId)
     setErrorMsg('')
+    setFeedback('')
     try {
-      await inviteFreelancer.mutateAsync({ projectId: liveProjectId, email: inviteEmail.trim() })
-      setInviteEmail('')
-      setFeedback('Freelancer berhasil ditambahkan ke proyek chat ini.')
+      await inviteFreelancerById.mutateAsync({
+        projectId: liveProjectId,
+        freelancerId: Number(effectiveFreelancerId),
+      })
+      setSelectedFreelancerId('')
+      setFeedback(
+        `${target?.display_name ?? 'Freelancer'} berhasil ditambahkan ke proyek chat ini.`,
+      )
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal mengundang freelancer.')
     }
@@ -268,18 +287,59 @@ export default function ChatOfferTab({
                 </button>
               </form>
               {liveProjectId !== null && (
-                <form className="tbc-live-inline" onSubmit={handleInvite}>
-                  <input
-                    className="tbc-input tbc-input-sm"
-                    type="email"
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    placeholder="Email freelancer..."
-                  />
-                  <button type="submit" className="tbc-btn tbc-btn-cobalt" disabled={inviteFreelancer.isPending}>
-                    Undang
-                  </button>
-                </form>
+                freelancersQuery.isError ? (
+                  <div className="tbc-live-inline" role="alert">
+                    <span className="text-[12px] font-semibold text-[#a11d12]">
+                      Gagal memuat daftar freelancer.
+                    </span>
+                    <button
+                      type="button"
+                      className="tbc-btn tbc-btn-secondary"
+                      onClick={() => void freelancersQuery.refetch()}
+                    >
+                      Coba lagi
+                    </button>
+                  </div>
+                ) : (
+                  <form className="tbc-live-inline" onSubmit={handleInvite}>
+                    <select
+                      className="tbc-switcher-select tbc-live-select"
+                      aria-label="Pilih freelancer untuk diundang"
+                      disabled={
+                        freelancersQuery.isPending ||
+                        availableFreelancers.length === 0 ||
+                        inviteFreelancerById.isPending
+                      }
+                      value={effectiveFreelancerId}
+                      onChange={(e) => setSelectedFreelancerId(e.target.value)}
+                    >
+                      {freelancersQuery.isPending ? (
+                        <option value="">Memuat freelancer...</option>
+                      ) : freelancers.length === 0 ? (
+                        <option value="">Belum ada freelancer terdaftar</option>
+                      ) : availableFreelancers.length === 0 ? (
+                        <option value="">Semua freelancer sudah tergabung</option>
+                      ) : (
+                        availableFreelancers.map((f) => (
+                          <option key={f.user_id} value={String(f.user_id)}>
+                            {f.display_name} · {formatRupiah(f.rate)}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                    <button
+                      type="submit"
+                      className="tbc-btn tbc-btn-cobalt"
+                      disabled={
+                        freelancersQuery.isPending ||
+                        !effectiveFreelancerId ||
+                        inviteFreelancerById.isPending
+                      }
+                    >
+                      {inviteFreelancerById.isPending ? 'Mengundang...' : 'Undang'}
+                    </button>
+                  </form>
+                )
               )}
             </div>
           ) : (

@@ -599,6 +599,7 @@
 .tbc-live-select {
   width: auto;
   min-width: 190px;
+  max-width: 100%;
 }
 
 .tbc-live-actions {
@@ -611,6 +612,7 @@
 .tbc-live-inline {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
