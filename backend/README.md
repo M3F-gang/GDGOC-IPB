@@ -45,17 +45,60 @@ Folder .local khusus mesin pengembangan ini dan tidak masuk Git. Di mesin lain p
 
 Goose menjalankan migrasi saat API dimulai. SQL berada di migrations dan queries.sql. Untuk membuat ulang db dari direktori backend jalankan ../.local/sqlc.exe generate atau sqlc generate dengan sqlc 1.30.0.
 
-## Antrean MySQL
+## Analisis AI di chat
 
-Tabel analyses menyimpan brief dan hasil. Worker mengambil pekerjaan dengan FOR UPDATE SKIP LOCKED, lalu menyimpan hasil dan menandai progres 100 dalam satu transaksi singkat. Jika transaksi gagal, pekerjaan tetap menunggu dengan progres 0. SSE mengirim status sampai selesai.
+Buat kunci Gemini di [Google AI Studio](https://aistudio.google.com/apikey). Simpan di `backend/.env` dan mulai ulang backend dari terminal baru. Kredensial login Google terpisah. Skrip PowerShell mendahulukan variabel proses yang sudah terisi.
 
-## Alur
+```env
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.5-flash-lite
+AI_ENABLED=true
+AI_MAX_TOOL_CALLS=5
+AI_TIMEOUT_SECONDS=45
+```
 
-- Daftar atau masuk lewat React. Cookie tb_session HttpOnly berlaku tujuh hari secara default. Opsi “Ingat saya selama 30 hari” memperpanjang sesi login pengguna menjadi 30 hari. POST /api/logout menghapus sesi. Akun demo di browser tidak diimpor.
-- Pelanggan membuat proyek dengan POST /api/projects dan menambahkan freelancer terdaftar lewat POST /api/projects/{id}/members menggunakan email.
-- Anggota dapat membaca daftar proyek mereka, mengunduh /api/projects/{id}/pdf dan membuat pekerjaan dengan POST /api/projects/{id}/analyses berisi brief.
-- Gunakan id dari respons 202 sebagai job di /api/projects/{id}/analyses/{job}/events. EventSource mendengarkan event progress dan menutup koneksi ketika progress mencapai 100. Jika pekerjaan sudah selesai, stream langsung mengirim hasil akhir. Worker di worker.go menghitung kata sebagai simulasi lokal. Belum ada penyedia AI eksternal.
-- Lihat /openapi.yaml untuk bentuk payload. Log HTTP dan worker menggunakan slog.
+Tanpa kunci atau dengan `AI_ENABLED=false`, API tetap melayani chat dan login. Permintaan analisis baru mendapat HTTP 503. Batas waktu berlaku per percobaan (1 sampai 180 detik). Alur ini menggunakan lima slot tetap. Konfigurasi jumlah lain ditolak.
 
+### Mencoba dari dua sesi
 
+1. Pelanggan membuat proyek dengan formulir **Buat Proyek**. Isi ruang lingkup yang spesifik agar tersedia klausul. Undang satu freelancer dengan tarif aktif. Proyek lama yang hanya berisi nama belum memiliki dasar untuk dianalisis.
+2. Buka **Chat & Penawaran** sebagai pelanggan dan **Chat Pelanggan** sebagai freelancer di profil browser terpisah. Centang persetujuan di kedua sisi. Persetujuan berlaku untuk satu versi kesepakatan dan dapat dicabut.
+3. Kirim pesan pelanggan, misalnya "Ganti warna tombol dan tambahkan dashboard admin." Pilih **Analisis AI** dari salah satu sisi. Buka **Lihat alasan** untuk memeriksa rujukan.
+4. Tinjau hasil sebelum membuat penawaran manual. Setiap fitur tambahan yang jelas dikenakan satu tarif dasar pada saat antrean dibuat. Item ambigu tetap tanpa harga. Keputusan, kuota revisi, nilai proyek dan dana tidak berubah karena analisis.
 
+Sebelum pemrosesan eksternal, backend menyamarkan nama anggota yang dikenali, alamat surel, nomor telepon, akun dan URL. Penyaringan berbasis pola tidak menjamin semua informasi pribadi terdeteksi. Gunakan data fiktif untuk demo. Permintaan, hasil dan data alat tersimpan di MySQL. Log aplikasi hanya memuat metadata pekerjaan dan kesalahan umum.
+
+### Kontrak dan antrean
+
+Semua rute berikut relatif terhadap `/api/projects/{id}` dan memakai cookie sesi anggota.
+
+- `GET /agreements/active` mengembalikan versi aktif, klausul dan kesiapan persetujuan. `PUT /ai-consent` menerima `{"version":"v1.0","accepted":true}`. Gunakan versi yang dikembalikan API.
+- `POST /analyses` menerima `{"message_id":1}` untuk pesan pelanggan di proyek yang sama, atau `{"brief":"..."}` untuk klien lama. HTTP 202 mengembalikan `{"id":1}`. Permintaan bersamaan untuk pesan yang sama berbagi job aktif.
+- `GET /analyses` memuat hasil terbaru per pesan versi aktif. `GET /analyses/{job}` memuat satu pekerjaan. `GET /analyses/{job}/events` mengirim status saat terhubung dan setiap kali progres berubah. Tutup EventSource saat `completed` atau `failed`. Klien memeriksa daftar setiap 2,5 detik untuk menemukan job dari pihak lain dan memulihkan hasil setelah koneksi putus.
+- Worker memakai `FOR UPDATE SKIP LOCKED` saat mengambil pekerjaan dan melepas transaksi sebelum permintaan jaringan. Pekerjaan yang kehilangan worker dapat diambil setelah batas waktu ditambah 10 detik. Gangguan sementara mendapat maksimal dua percobaan ulang. Hasil alat yang sudah tersimpan dipakai kembali.
+- Tiga fungsi baca yang tersedia untuk Gemini mengambil klausul dan tambahan disetujui, hingga 20 catatan revisi terakhir beserta kuota, dan tarif. Go memeriksa JSON, memvalidasi kode klausul, menghitung seluruh harga dalam satu operasi dan menyimpan draf `menunggu_tinjauan`. Periksa `analyses.state` dan `ai_tool_calls` untuk diagnosis. Data simulasi lama tetap di `analyses.result` dengan status `legacy`.
+
+### Pengujian
+
+Jalankan dari `backend` dengan Go di PATH. `go test ./...` menguji protokol SDK memakai server tiruan. Tes integrasi hanya berjalan jika `AI_TEST_DSN` menunjuk ke server MySQL uji di 127.0.0.1 tanpa nama database. Pengguna MySQL perlu hak membuat dan menghapus database uji. Tes membuat database unik, menjalankan Goose serta `testdata/ai_demo.sql`, lalu menghapus database itu. Data fiktif tidak dimuat oleh server aplikasi.
+
+```powershell
+$env:AI_TEST_DSN = 'pengguna:password@tcp(127.0.0.1:33316)/'
+go test -count=1 ./...
+go vet ./...
+```
+
+Tes browser opsional membutuhkan build frontend, modul Playwright yang dapat ditemukan Node dan Chromium. Gunakan `NODE_PATH` bila modul terpasang di luar repositori. Jika menggunakan Chrome lokal, set `CHROME_CHANNEL=chrome`.
+
+```powershell
+npm.cmd --prefix ../frontend run build
+$env:AI_BROWSER_TEST = '1'
+go test -count=1 -run TestAIChatBrowser .
+```
+
+Untuk smoke test model asli, siapkan `GEMINI_API_KEY` di lingkungan terminal. Perintah Go langsung tidak membaca file `.env`. Tes berikut mengirim contoh fiktif dan memakai kuota API.
+
+```powershell
+$env:AI_LIVE_TEST = '1'
+go test -v -count=1 -run TestLiveGemini ./internal/ai
+```

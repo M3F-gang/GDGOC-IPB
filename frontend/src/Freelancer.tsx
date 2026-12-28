@@ -1,3 +1,5 @@
+import { AnalysisConsent, AnalysisPanel } from './components/ai/AnalysisPanel'
+import { useAnalyses } from './lib/analysisApi'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -54,7 +56,6 @@ export default function Freelancer() {
   const [busyMilestoneId, setBusyMilestoneId] = useState<number | null>(null)
   const [chatInput, setChatInput] = useState('')
   const [chatError, setChatError] = useState('')
-  const [analyzedMsg, setAnalyzedMsg] = useState<string | null>(null)
   const [offerLabel, setOfferLabel] = useState('')
   const [offerClause, setOfferClause] = useState('Klausul 2')
   const [offerReason, setOfferReason] = useState('')
@@ -88,6 +89,7 @@ export default function Freelancer() {
   }, [projects, selectedProjectId])
 
   const resolvedApiProjectId = activeProject?.id ?? null
+  const ai = useAnalyses(section === 'chat' ? resolvedApiProjectId : null)
   const liveMessagesQuery = useProjectMessages(resolvedApiProjectId)
   const sendLiveMessage = useSendProjectMessage()
   const chatEndRef = useRef<HTMLDivElement>(null)
@@ -275,7 +277,6 @@ export default function Freelancer() {
               value={resolvedApiProjectId ?? ''}
               onChange={(e) => {
                 setSelectedProjectId(Number(e.target.value))
-                setAnalyzedMsg(null)
               }}
             >
               {projects.length === 0 ? (
@@ -580,7 +581,6 @@ export default function Freelancer() {
                     value={resolvedApiProjectId ?? ''}
                     onChange={(e) => {
                       setSelectedProjectId(Number(e.target.value))
-                      setAnalyzedMsg(null)
                     }}
                   >
                     {projects.length === 0 ? (
@@ -602,6 +602,7 @@ export default function Freelancer() {
                   </p>
                 )}
 
+                <AnalysisConsent ai={ai} />
                 <div className="fl-chat-box" aria-live="polite">
                   {resolvedApiProjectId === null ? (
                     <p className="fl-sub">Ambil proyek atau tunggu undangan pelanggan untuk memulai percakapan.</p>
@@ -623,12 +624,8 @@ export default function Freelancer() {
                           <p>{msg.body}</p>
                           <div className="fl-msg-foot">
                             <small>{isSelf ? `${msg.sender_name} (Anda)` : msg.sender_name} · {formatChatTime(msg.created_at)}</small>
-                            {!isSelf && (
-                              <button type="button" className="fl-analyze-btn" onClick={() => setAnalyzedMsg(msg.body)}>
-                                Analisis AI
-                              </button>
-                            )}
                           </div>
+                          {msg.sender_role === 'Pelanggan biasa' && <AnalysisPanel ai={ai} messageId={msg.id} />}
                         </div>
                       )
                     })
@@ -651,24 +648,7 @@ export default function Freelancer() {
                 </form>
               </section>
 
-              <aside className="fl-card fl-ai-panel" aria-label="Panel Analisis AI dan Penawaran">
-                <div className="fl-ai-panel-head">
-                  <h3>Analisis AI &amp; Penawaran</h3>
-                  <span className="fl-pill">Human-in-the-loop</span>
-                </div>
-                {analyzedMsg ? (
-                  <div className="fl-ai-box">
-                    <strong>Hasil Klasifikasi Permintaan</strong>
-                    <p className="fl-sub">Pesan: “{analyzedMsg}”</p>
-                    <ul>
-                      <li>Ganti warna &amp; huruf: <b>Revisi</b> (Masuk jatah revisi)</li>
-                      <li>Dashboard admin &amp; pembayaran online: <b>Pekerjaan Tambahan</b> (Estimasi: {formatRp(flProfile.rate * 2)})</li>
-                    </ul>
-                    <button type="button" className="fl-ai-close" onClick={() => setAnalyzedMsg(null)}>Tutup Analisis</button>
-                  </div>
-                ) : (
-                  <p className="fl-sub">Klik tombol <b>Analisis AI</b> pada pesan pelanggan untuk melihat klasifikasi revisi vs pekerjaan tambahan.</p>
-                )}
+              <aside className="fl-card fl-ai-panel" aria-label="Penawaran freelancer">
                 <div className="fl-offer-box">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4>Penawaran Tambahan {activeProject ? `(v${activeProject.offer_version})` : ''}</h4>

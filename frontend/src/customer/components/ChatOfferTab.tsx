@@ -1,3 +1,5 @@
+import { AnalysisConsent, AnalysisPanel } from '../../components/ai/AnalysisPanel'
+import { useAnalyses } from '../../lib/analysisApi'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useProfile } from '../../accounts'
@@ -78,6 +80,7 @@ export default function ChatOfferTab({
       ? (apiProjects[0]?.id ?? null)
       : null
   const activeApiProject = apiProjects.find((p) => p.id === liveProjectId) ?? null
+  const ai = useAnalyses(liveProjectId)
   const liveMessagesQuery = useProjectMessages(liveProjectId)
   const sendLiveMessage = useSendProjectMessage()
   const createProject = useCreateProject()
@@ -381,6 +384,7 @@ export default function ChatOfferTab({
             </p>
           </div>
 
+          <AnalysisConsent ai={ai} />
           <div className="tbc-chat-body tbc-grow" aria-live="polite">
             {isLoggedIn && apiProjectsQuery.isError ? (
               <p role="alert" className="tbc-notice-err">
@@ -428,6 +432,7 @@ export default function ChatOfferTab({
                         )}
                       </div>
                     </div>
+                    {usingLiveChat && isCustomerAccount && msg.isSelf && <AnalysisPanel ai={ai} messageId={Number(msg.id)} />}
                   </div>
                 )
               })

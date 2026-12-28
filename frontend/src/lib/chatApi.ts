@@ -68,13 +68,22 @@ export function useInviteFreelancer() {
 }
 
 export function useProjectMessages(projectId: number | null) {
+  const client = useQueryClient()
   return useQuery<ApiChatMessage[]>({
     queryKey: ['api', 'messages', projectId],
     enabled: projectId !== null,
     queryFn: async ({ signal }) => {
-      const res = await fetch(`/api/projects/${projectId}/messages`, { signal })
-      if (!res.ok) throw new Error(await parseError(res, 'Gagal memuat pesan.'))
-      return res.json()
+      const previous = client.getQueryData<ApiChatMessage[]>(['api', 'messages', projectId]) ?? []
+      const messages = [...previous]
+      let page: ApiChatMessage[]
+      do {
+        const after = messages.at(-1)?.id ?? 0
+        const res = await fetch(`/api/projects/${projectId}/messages?after=${after}`, { signal })
+        if (!res.ok) throw new Error(await parseError(res, 'Gagal memuat pesan.'))
+        page = await res.json()
+        messages.push(...page)
+      } while (page.length === 200)
+      return messages
     },
     refetchInterval: 2500,
     retry: false,
@@ -94,13 +103,7 @@ export function useSendProjectMessage() {
       return (await res.json()) as ApiChatMessage
     },
     onSuccess: (created) => {
-      qc.setQueryData<ApiChatMessage[]>(
-        ['api', 'messages', created.project_id],
-        (prev) => {
-          const merged = prev ? [...prev.filter((m) => m.id !== created.id), created] : [created]
-          return merged.sort((a, b) => a.id - b.id)
-        },
-      )
+      return qc.invalidateQueries({ queryKey: ['api', 'messages', created.project_id] })
     },
   })
 }

@@ -5,15 +5,42 @@
 package db
 
 import (
+	"database/sql"
+	"encoding/json"
 	"time"
 )
 
+type AiConsent struct {
+	ProjectID        int64  `json:"project_id"`
+	UserID           int64  `json:"user_id"`
+	AgreementVersion string `json:"agreement_version"`
+}
+
+type AiToolCall struct {
+	AnalysisID int64           `json:"analysis_id"`
+	Name       string          `json:"name"`
+	Position   int32           `json:"position"`
+	DurationMs int32           `json:"duration_ms"`
+	Payload    json.RawMessage `json:"payload"`
+}
+
 type Analysis struct {
-	ID        int64  `json:"id"`
-	ProjectID int64  `json:"project_id"`
-	Brief     string `json:"brief"`
-	Progress  int32  `json:"progress"`
-	Result    string `json:"result"`
+	ID               int64           `json:"id"`
+	ProjectID        int64           `json:"project_id"`
+	Brief            string          `json:"brief"`
+	Progress         int32           `json:"progress"`
+	Result           string          `json:"result"`
+	MessageID        sql.NullInt64   `json:"message_id"`
+	RequestedBy      sql.NullInt64   `json:"requested_by"`
+	FreelancerID     sql.NullInt64   `json:"freelancer_id"`
+	AgreementVersion string          `json:"agreement_version"`
+	RateIdr          uint32          `json:"rate_idr"`
+	State            string          `json:"state"`
+	Recommendation   json.RawMessage `json:"recommendation"`
+	ErrorMessage     string          `json:"error_message"`
+	Attempts         int32           `json:"attempts"`
+	AvailableAt      time.Time       `json:"available_at"`
+	LeaseUntil       sql.NullTime    `json:"lease_until"`
 }
 
 type FreelancerProfile struct {
@@ -44,8 +71,62 @@ type Message struct {
 }
 
 type Project struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID                 int64     `json:"id"`
+	Name               string    `json:"name"`
+	Category           string    `json:"category"`
+	Scope              string    `json:"scope"`
+	Budget             uint32    `json:"budget"`
+	Deadline           string    `json:"deadline"`
+	RevisionQuota      uint32    `json:"revision_quota"`
+	RevisionsUsed      uint32    `json:"revisions_used"`
+	AgreementVersion   string    `json:"agreement_version"`
+	CreatedAt          time.Time `json:"created_at"`
+	ApprovedAddonValue uint32    `json:"approved_addon_value"`
+	OfferVersion       uint32    `json:"offer_version"`
+	OfferStatus        string    `json:"offer_status"`
+}
+
+type ProjectClause struct {
+	ID        int64  `json:"id"`
+	ProjectID int64  `json:"project_id"`
+	Code      string `json:"code"`
+	Title     string `json:"title"`
+	Detail    string `json:"detail"`
+}
+
+type ProjectEvent struct {
+	ID        int64     `json:"id"`
+	ProjectID int64     `json:"project_id"`
+	Version   string    `json:"version"`
+	Actor     string    `json:"actor"`
+	Action    string    `json:"action"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type ProjectMilestone struct {
+	ID             int64  `json:"id"`
+	ProjectID      int64  `json:"project_id"`
+	Title          string `json:"title"`
+	Deliverable    string `json:"deliverable"`
+	Criteria       string `json:"criteria"`
+	Amount         uint32 `json:"amount"`
+	DueDate        string `json:"due_date"`
+	Status         string `json:"status"`
+	EvidenceUrl    string `json:"evidence_url"`
+	EvidenceNote   string `json:"evidence_note"`
+	ClientFeedback string `json:"client_feedback"`
+}
+
+type ProjectOfferItem struct {
+	ID        int64     `json:"id"`
+	ProjectID int64     `json:"project_id"`
+	Label     string    `json:"label"`
+	ClauseRef string    `json:"clause_ref"`
+	Reason    string    `json:"reason"`
+	Price     uint32    `json:"price"`
+	Selected  bool      `json:"selected"`
+	CreatedBy int64     `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type Session struct {

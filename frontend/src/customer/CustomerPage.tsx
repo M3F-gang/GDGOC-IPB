@@ -763,7 +763,7 @@ export default function CustomerPage() {
                 Pemberitahuan pembacaan chat
               </h2>
               <p className="mt-2 m-0 text-[13.5px] leading-relaxed text-[#334155]">
-                Chat dalam aplikasi dibaca agen AI untuk memeriksa kesepakatan dan menandai kata ambigu. Agen tidak dapat menyetujui hasil atau melepas dana. Keputusan tetap milik Anda.
+                Setelah kedua pihak setuju, Anda atau freelancer dapat memilih pesan pelanggan untuk dianalisis Gemini bersama data kesepakatan, revisi, dan tarif. Agen tidak dapat menyetujui hasil atau melepas dana. Keputusan tetap milik Anda.
               </p>
             </div>
             <div className="flex justify-end">
