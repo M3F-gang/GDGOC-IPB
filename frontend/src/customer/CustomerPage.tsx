@@ -285,7 +285,10 @@ export default function CustomerPage() {
         savedProfile.displayName && savedProfile.displayName !== INITIAL_WORKSPACE_STATE.profile.displayName
           ? savedProfile.displayName
           : account.name,
-      email: savedProfile.email || account.email,
+      email:
+        savedProfile.email && savedProfile.email !== INITIAL_WORKSPACE_STATE.profile.email
+          ? savedProfile.email
+          : account.email,
     }
   }, [account, savedProfile])
 
@@ -347,7 +350,17 @@ export default function CustomerPage() {
   )
   const totalNotifications = pendingOfferCount + pendingReviewCount
   const isProjectScopedTab = activeTab === 'chat' || activeTab === 'proyek' || activeTab === 'pengamat'
-  const currentNav = ALL_NAV.find((n) => n.id === activeTab) ?? PRIMARY_NAV[0]
+  const currentNav =
+    ALL_NAV.find((n) => n.id === activeTab) ??
+    (activeTab === 'profil'
+      ? {
+          key: 'profil',
+          id: 'profil' as CustomerTab,
+          label: 'Profil Saya',
+          subtitle: 'Kelola informasi akun dan preferensi Anda sebagai pelanggan.',
+          icon: UserCircle2,
+        }
+      : PRIMARY_NAV[0])
 
   const displayName = effectiveProfile.displayName.trim() || 'Pelanggan'
   const firstName = displayName.split(/\s+/)[0]
@@ -762,7 +775,7 @@ export default function CustomerPage() {
             <section className="tbc-surface">
               <div className="tbc-surface-head">
                 <div>
-                  <h2>Pembayaran ({fallbackProject.id})</h2>
+                  <h2>Pembayaran (#{fallbackProject.id})</h2>
                   <p>Catatan dana simulasi per milestone pada proyek {fallbackProject.title}.</p>
                 </div>
                 <button
