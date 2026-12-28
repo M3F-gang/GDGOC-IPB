@@ -25,7 +25,9 @@ import {
   toCustomerProjectState,
   useApproveMilestone,
   useApproveOffer,
+  useCreateMilestone,
   useCreateWorkspaceProject,
+  useDeleteMilestone,
   useDisputeMilestone,
   useFreelancers,
   useFundMilestone,
@@ -34,6 +36,8 @@ import {
   useRemoveFreelancerMember,
   useRequestMilestoneRevision,
   useToggleOfferSelection,
+  useUpdateAgreement,
+  useUpdateMilestone,
   useWorkspaceProjects,
   type FreelancerDirectoryItem,
 } from '../lib/workspaceApi'
@@ -220,6 +224,10 @@ export default function CustomerPage() {
   const rawFreelancers = useMemo(() => freelancersQuery.data ?? [], [freelancersQuery.data])
 
   const createProjectMut = useCreateWorkspaceProject()
+  const updateAgreementMut = useUpdateAgreement()
+  const createMilestoneMut = useCreateMilestone()
+  const updateMilestoneMut = useUpdateMilestone()
+  const deleteMilestoneMut = useDeleteMilestone()
   const inviteMut = useInviteFreelancerById()
   const removeMemberMut = useRemoveFreelancerMember()
   const fundMut = useFundMilestone()
@@ -421,6 +429,53 @@ export default function CustomerPage() {
     } finally {
       setBusyMilestoneId(null)
     }
+  }
+
+  async function handleUpdateAgreement(body: {
+    scope: string
+    budget: number
+    deadline: string
+    revision_quota: number
+  }) {
+    if (!activeApiProjectId) throw new Error('Buat proyek terlebih dahulu.')
+    await updateAgreementMut.mutateAsync({ projectId: activeApiProjectId, ...body })
+  }
+
+  async function handleCreateMilestone(body: {
+    title: string
+    deliverable: string
+    criteria: string
+    amount: number
+    due_date: string
+  }) {
+    if (!activeApiProjectId) throw new Error('Buat proyek terlebih dahulu.')
+    await createMilestoneMut.mutateAsync({ projectId: activeApiProjectId, ...body })
+  }
+
+  async function handleUpdateMilestone(
+    milestoneId: string,
+    body: {
+      title: string
+      deliverable: string
+      criteria: string
+      amount?: number
+      due_date: string
+    },
+  ) {
+    if (!activeApiProjectId) throw new Error('Buat proyek terlebih dahulu.')
+    await updateMilestoneMut.mutateAsync({
+      projectId: activeApiProjectId,
+      milestoneId: Number(milestoneId),
+      ...body,
+    })
+  }
+
+  async function handleDeleteMilestone(milestoneId: string) {
+    if (!activeApiProjectId) throw new Error('Buat proyek terlebih dahulu.')
+    await deleteMilestoneMut.mutateAsync({
+      projectId: activeApiProjectId,
+      milestoneId: Number(milestoneId),
+    })
   }
 
   function handleAskObserver(question: string) {
@@ -725,12 +780,24 @@ export default function CustomerPage() {
               key={fallbackProject.id}
               project={fallbackProject}
               projects={mappedProjects}
+              rawScope={activeApiProject?.scope}
+              rawDeadline={activeApiProject?.deadline}
               busyMilestoneId={busyMilestoneId}
+              crudBusy={
+                updateAgreementMut.isPending ||
+                createMilestoneMut.isPending ||
+                updateMilestoneMut.isPending ||
+                deleteMilestoneMut.isPending
+              }
               onSelectProject={handleSelectProject}
               onFundMilestone={handleFundMilestone}
               onApproveMilestone={handleApproveMilestone}
               onRequestRevision={handleRequestRevision}
               onRaiseDispute={handleRaiseDispute}
+              onUpdateAgreement={activeApiProjectId ? handleUpdateAgreement : undefined}
+              onCreateMilestone={activeApiProjectId ? handleCreateMilestone : undefined}
+              onUpdateMilestone={activeApiProjectId ? handleUpdateMilestone : undefined}
+              onDeleteMilestone={activeApiProjectId ? handleDeleteMilestone : undefined}
             />
           )}
 
