@@ -140,6 +140,7 @@ export default function Freelancer() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [section, setSection] = useState<Section>('proyek')
   const flProfile = account?.freelancer
+  const displayName = flProfile?.display_name || account?.name || 'Freelancer Demo'
 
   const [projects, setProjects] = useState<Project[]>(initialProjects)
   const [openProjects, setOpenProjects] = useState<OpenProject[]>(openProjectsData)
@@ -223,6 +224,8 @@ export default function Freelancer() {
 
   const totalReleased = projects.flatMap(p => p.milestones).filter(m => m.status === 'Disetujui').reduce((s, m) => s + m.amount, 0)
   const totalEscrow = projects.flatMap(p => p.milestones).filter(m => m.status !== 'Disetujui').reduce((s, m) => s + m.amount, 0)
+
+  if (!flProfile) return null
 
   return <div className={sidebarOpen ? 'tbc-app fl-ocean' : 'tbc-app fl-ocean tbc-sidebar-collapsed'}>
     <aside className="tbc-rail" aria-label="Menu workspace freelancer">
