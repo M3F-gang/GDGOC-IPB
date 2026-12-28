@@ -90,32 +90,34 @@ export default function ProjectPdfModal({ project, onClose }: Props) {
             <p className="m-0"><strong>Klien:</strong> {project.client_name} · <strong>Freelancer:</strong> {project.freelancer_label}</p>
             <p className="m-0"><strong>Nilai awal:</strong> {formatRupiah(project.budget)} · <strong>Tambahan disetujui:</strong> {formatRupiah(project.approved_addon_value)}</p>
 
-            <table className="tbc-table mt-1">
-              <thead>
-                <tr>
-                  <th>Fitur tambahan (v{project.offer_version})</th>
-                  <th>Rujukan</th>
-                  <th>Status</th>
-                  <th>Biaya</th>
-                </tr>
-              </thead>
-              <tbody>
-                {project.offer_items.length === 0 ? (
+            <div className="overflow-x-auto">
+              <table className="tbc-table mt-1 min-w-[420px]">
+                <thead>
                   <tr>
-                    <td colSpan={4} className="text-[#475569]">Belum ada fitur tambahan pada proyek ini.</td>
+                    <th>Fitur tambahan (v{project.offer_version})</th>
+                    <th>Rujukan</th>
+                    <th>Status</th>
+                    <th>Biaya</th>
                   </tr>
-                ) : (
-                  project.offer_items.map((item) => (
-                    <tr key={item.id}>
-                      <td>{item.label}</td>
-                      <td>{item.clause_ref}</td>
-                      <td>{item.selected ? 'Dipilih' : 'Tidak dipilih'}</td>
-                      <td>{formatRupiah(item.price)}</td>
+                </thead>
+                <tbody>
+                  {project.offer_items.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="text-[#475569]">Belum ada fitur tambahan pada proyek ini.</td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    project.offer_items.map((item) => (
+                      <tr key={item.id}>
+                        <td>{item.label}</td>
+                        <td>{item.clause_ref}</td>
+                        <td>{item.selected ? 'Dipilih' : 'Tidak dipilih'}</td>
+                        <td>{formatRupiah(item.price)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
 
             <div className="flex flex-wrap justify-between gap-2 pt-2">
               <span className="font-semibold text-[#334155]">
@@ -131,7 +133,7 @@ export default function ProjectPdfModal({ project, onClose }: Props) {
             <iframe
               title={`Pratinjau PDF proyek ${project.name}`}
               src={inlineUrl}
-              className="h-[420px] w-full rounded border border-[#cbd5e1] bg-[#f8fafc]"
+              className="h-[320px] w-full rounded border border-[#cbd5e1] bg-[#f8fafc] sm:h-[420px]"
             />
           </div>
         )}

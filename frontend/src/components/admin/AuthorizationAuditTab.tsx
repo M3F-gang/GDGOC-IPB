@@ -51,7 +51,7 @@ export function AuthorizationAuditTab() {
             aria-selected={subTab === 'projects'}
             aria-controls="panel-audit-projects"
             onClick={() => setSubTab('projects')}
-            className={`min-h-[34px] rounded-md px-3 py-1 text-[12px] font-semibold transition-colors ${
+            className={`min-h-[44px] rounded-md px-3 py-1 text-[12px] font-semibold transition-colors sm:min-h-[34px] ${
               subTab === 'projects'
                 ? 'bg-[#134074] text-white'
                 : 'text-[#4B6584] hover:text-[#0B2545]'
@@ -66,7 +66,7 @@ export function AuthorizationAuditTab() {
             aria-selected={subTab === 'security'}
             aria-controls="panel-audit-security"
             onClick={() => setSubTab('security')}
-            className={`min-h-[34px] rounded-md px-3 py-1 text-[12px] font-semibold transition-colors ${
+            className={`min-h-[44px] rounded-md px-3 py-1 text-[12px] font-semibold transition-colors sm:min-h-[34px] ${
               subTab === 'security'
                 ? 'bg-[#134074] text-white'
                 : 'text-[#4B6584] hover:text-[#0B2545]'

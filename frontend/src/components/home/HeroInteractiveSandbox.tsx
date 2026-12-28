@@ -75,7 +75,7 @@ export function HeroInteractiveSandbox() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => toggle(item.id)}
-                className={`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-left transition-colors ${
+                className={`flex min-h-[48px] w-full flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-left transition-colors sm:flex-nowrap sm:gap-3 sm:px-4 ${
                   active
                     ? 'border-[#0096B4]/70 bg-[#0D2C54]'
                     : 'border-white/10 bg-white/[0.04] hover:border-white/25'
@@ -95,7 +95,7 @@ export function HeroInteractiveSandbox() {
                   <span className="text-[14px] font-semibold text-white">{item.label}</span>
                 </span>
 
-                <span className="min-w-[126px] text-right">
+                <span className="min-w-0 text-left sm:min-w-[126px] sm:text-right">
                   <AnimatePresence mode="wait" initial={false}>
                     {active ? (
                       <motion.span
