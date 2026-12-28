@@ -30,6 +30,7 @@ func (a api) connectRepository(c *gin.Context) {
 		fail(c, 422, err.Error())
 		return
 	}
+	snapshotData := captureRepositorySnapshot(c.Request.Context(), addr, repo.Commit)
 	tx, err := a.pool.BeginTx(c.Request.Context(), nil)
 	if failed(c, err) {
 		return
@@ -43,7 +44,7 @@ func (a api) connectRepository(c *gin.Context) {
 	if failed(c, err) {
 		return
 	}
-	_, err = tx.ExecContext(c.Request.Context(), `INSERT INTO repository_checkpoints(project_id,commit_hash) VALUES(?,?)`, project(c).ID, repo.Commit)
+	_, err = tx.ExecContext(c.Request.Context(), `INSERT INTO repository_checkpoints(project_id,commit_hash,files_json) VALUES(?,?,?)`, project(c).ID, repo.Commit, nullableJSON(snapshotData))
 	if failed(c, err) || failed(c, tx.Commit()) {
 		return
 	}
@@ -115,7 +116,11 @@ func (a api) repositoryStatus(c *gin.Context) {
 	if failed(c, consentRows.Err()) {
 		return
 	}
-	c.JSON(200, gin.H{"connected": true, "host": host, "path": path, "branch": branch, "checkpoints": checkpoints, "consent": own, "customer_consent": customerConsent, "freelancer_consent": freelancerConsent, "ready": customerConsent && freelancerConsent})
+	var filesJSON []byte
+	_ = a.pool.QueryRowContext(c.Request.Context(), `SELECT files_json FROM repository_checkpoints WHERE project_id=? ORDER BY id DESC LIMIT 1`, project(c).ID).Scan(&filesJSON)
+	snapshot, _ := decodeSnapshot(filesJSON)
+	files := snapshotMetadata(snapshot.Files)
+	c.JSON(200, gin.H{"connected": true, "host": host, "path": path, "branch": branch, "checkpoints": checkpoints, "consent": own, "customer_consent": customerConsent, "freelancer_consent": freelancerConsent, "ready": customerConsent && freelancerConsent, "files": files, "file_count": len(files), "repository_truncated": snapshot.Truncated})
 }
 
 func (a api) retryCheckpoint(c *gin.Context) {
@@ -152,7 +157,8 @@ func (a api) retryCheckpoint(c *gin.Context) {
 	if failed(c, err) {
 		return
 	}
-	result, err := a.pool.ExecContext(c.Request.Context(), `UPDATE repository_checkpoints SET commit_hash=?,previous_hash=?,changes_json=?,state='recorded',error_message='' WHERE id=? AND project_id=? AND state='failed' AND NOT EXISTS (SELECT 1 FROM (SELECT id,project_id,state FROM repository_checkpoints) newer WHERE newer.project_id=? AND newer.id>? AND newer.state='recorded')`, repo.Commit, previous, string(data), id, project(c).ID, project(c).ID, id)
+	snapshotData := captureRepositorySnapshot(c.Request.Context(), repositoryAddress{host, path}, repo.Commit)
+	result, err := a.pool.ExecContext(c.Request.Context(), `UPDATE repository_checkpoints SET commit_hash=?,previous_hash=?,changes_json=?,files_json=COALESCE(?,files_json),state='recorded',error_message='' WHERE id=? AND project_id=? AND state='failed' AND NOT EXISTS (SELECT 1 FROM (SELECT id,project_id,state FROM repository_checkpoints) newer WHERE newer.project_id=? AND newer.id>? AND newer.state='recorded')`, repo.Commit, previous, string(data), nullableJSON(snapshotData), id, project(c).ID, project(c).ID, id)
 	if failed(c, err) {
 		return
 	}
@@ -243,8 +249,8 @@ func (a api) observeRepository(c *gin.Context) {
 	}
 	var id int64
 	var previous, commit, state string
-	var changes []byte
-	err = a.pool.QueryRowContext(c.Request.Context(), `SELECT id,previous_hash,commit_hash,state,changes_json FROM repository_checkpoints WHERE project_id=? ORDER BY id DESC LIMIT 1`, project(c).ID).Scan(&id, &previous, &commit, &state, &changes)
+	var changes, filesJSON []byte
+	err = a.pool.QueryRowContext(c.Request.Context(), `SELECT id,previous_hash,commit_hash,state,changes_json,files_json FROM repository_checkpoints WHERE project_id=? ORDER BY id DESC LIMIT 1`, project(c).ID).Scan(&id, &previous, &commit, &state, &changes, &filesJSON)
 	if errors.Is(err, sql.ErrNoRows) {
 		fail(c, 409, "Belum ada checkpoint repository.")
 		return
@@ -256,6 +262,25 @@ func (a api) observeRepository(c *gin.Context) {
 		fail(c, 409, "Checkpoint terbaru gagal diperiksa.")
 		return
 	}
+	if len(filesJSON) == 0 {
+		var host, path string
+		if err = a.pool.QueryRowContext(c.Request.Context(), `SELECT host,path FROM project_repositories WHERE project_id=?`, project(c).ID).Scan(&host, &path); failed(c, err) {
+			return
+		}
+		filesJSON = captureRepositorySnapshot(c.Request.Context(), repositoryAddress{Host: host, Path: path}, commit)
+		if len(filesJSON) == 0 {
+			fail(c, 502, "Gagal memuat seluruh berkas repository. Coba lagi.")
+			return
+		}
+		if _, err = a.pool.ExecContext(c.Request.Context(), `UPDATE repository_checkpoints SET files_json=? WHERE id=? AND project_id=?`, string(filesJSON), id, project(c).ID); failed(c, err) {
+			return
+		}
+	}
+	snapshot, err := decodeSnapshot(filesJSON)
+	if err != nil {
+		fail(c, 500, "Data snapshot repository tidak valid.")
+		return
+	}
 	comparison := repositoryComparison{Files: []repositoryChange{}}
 	if len(changes) > 0 && json.Unmarshal(changes, &comparison) != nil {
 		fail(c, 500, "Data checkpoint tidak valid.")
@@ -263,13 +288,23 @@ func (a api) observeRepository(c *gin.Context) {
 	}
 	for i := range comparison.Files {
 		f := &comparison.Files[i]
-		lower := strings.ToLower(f.Path)
-		if strings.Contains(lower, ".env") || strings.HasSuffix(lower, ".pem") || strings.HasSuffix(lower, ".key") {
+		if sensitiveRepositoryPath(f.Path) {
 			f.Patch = ""
 			comparison.Truncated = true
 		} else {
 			f.Patch = redactPatch(f.Patch, g.names)
 		}
+	}
+	aiFiles := make([]repositoryFile, 0, len(snapshot.Files))
+	for _, file := range snapshot.Files {
+		if file.Content != "" {
+			if sensitiveRepositoryPath(file.Path) {
+				file.Content = ""
+			} else {
+				file.Content = redactPatch(file.Content, g.names)
+			}
+		}
+		aiFiles = append(aiFiles, file)
 	}
 	var target string
 	_ = a.pool.QueryRowContext(c.Request.Context(), `SELECT CONCAT(m.title,': ',m.deliverable,' ',m.criteria) FROM repository_checkpoints cp JOIN project_milestones m ON m.id=cp.milestone_id WHERE cp.id=? AND cp.project_id=?`, id, project(c).ID).Scan(&target)
@@ -292,7 +327,14 @@ func (a api) observeRepository(c *gin.Context) {
 	}
 	rows.Close()
 	outputs := map[string]any{
-		"ambil_checkpoint":       map[string]any{"id": id, "previous": previous, "commit": commit, "state": state},
+		"ambil_checkpoint": map[string]any{"id": id, "previous": previous, "commit": commit, "state": state},
+		"ambil_repository": map[string]any{
+			"commit":     commit,
+			"file_count": len(aiFiles),
+			"files":      aiFiles,
+			"truncated":  snapshot.Truncated,
+			"limitation": "Isi file biner, file .env, kunci privat, dan baris sensitif tidak disertakan. Data dapat terpotong bila melebihi batas ukuran.",
+		},
 		"ambil_perubahan":        map[string]any{"files": comparison.Files, "truncated": comparison.Truncated, "limitation": "Patch dapat tidak tersedia untuk file biner, Bitbucket, atau data terpotong."},
 		"ambil_target_milestone": map[string]any{"target": ai.Mask(target, g.names)},
 		"ambil_catatan_progres":  map[string]any{"catatan": notes},
@@ -322,7 +364,17 @@ func (a api) observeRepository(c *gin.Context) {
 	for i := range comparison.Files {
 		comparison.Files[i].Patch = ""
 	}
-	c.JSON(200, gin.H{"answer": answer, "checkpoint_id": id, "previous": previous, "commit": commit, "files": comparison.Files, "limitation": "Fungsi tidak dijalankan atau diuji. Sebagian patch mungkin tidak tersedia."})
+	c.JSON(200, gin.H{
+		"answer":               answer,
+		"checkpoint_id":        id,
+		"previous":             previous,
+		"commit":               commit,
+		"files":                snapshotMetadata(snapshot.Files),
+		"changed_files":        comparison.Files,
+		"file_count":           len(snapshot.Files),
+		"repository_truncated": snapshot.Truncated,
+		"limitation":           "Fungsi tidak dijalankan atau diuji. Isi biner, file sensitif, dan baris rahasia tidak dikirim ke AI.",
+	})
 }
 
 func observerFailureReason(err error) string {

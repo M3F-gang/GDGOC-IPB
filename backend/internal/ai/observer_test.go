@@ -23,7 +23,7 @@ func TestObserverToolCalls(t *testing.T) {
 			}
 			w.Header().Set("Content-Type", "application/json")
 			if len(req.Tools) > 0 {
-				names := []string{"ambil_checkpoint", "ambil_perubahan", "ambil_target_milestone", "ambil_catatan_progres"}
+				names := []string{"ambil_checkpoint", "ambil_repository", "ambil_perubahan", "ambil_target_milestone", "ambil_catatan_progres"}
 				if bad {
 					names = append(names, "simpan_rekomendasi", "ambil_checkpoint")
 				}
@@ -42,7 +42,7 @@ func TestObserverToolCalls(t *testing.T) {
 		}
 		result, err := (&Gemini{client, "test"}).Observe(t.Context(), "Ada perubahan?", func(string) (json.RawMessage, error) { calls++; return json.RawMessage(`{"value":1}`), nil })
 		server.Close()
-		if bad && (err != ErrTool || calls != 0) || !bad && (err != nil || calls != 4 || result != "Perubahan tersedia.") {
+		if bad && (err != ErrTool || calls != 0) || !bad && (err != nil || calls != 5 || result != "Perubahan tersedia.") {
 			t.Fatalf("result=%q err=%v calls=%d", result, err, calls)
 		}
 	}
@@ -63,7 +63,7 @@ func TestObserverRetriesTransient(t *testing.T) {
 			t.Error(err)
 		}
 		if len(req.Tools) > 0 {
-			names := []string{"ambil_checkpoint", "ambil_perubahan", "ambil_target_milestone", "ambil_catatan_progres"}
+			names := []string{"ambil_checkpoint", "ambil_repository", "ambil_perubahan", "ambil_target_milestone", "ambil_catatan_progres"}
 			var parts []string
 			for _, name := range names {
 				parts = append(parts, fmt.Sprintf(`{"functionCall":{"name":%q,"args":{}}}`, name))
@@ -99,7 +99,7 @@ func TestLiveObserver(t *testing.T) {
 		names[name] = true
 		return json.RawMessage(`{"data":"contoh fiktif: file src/login.tsx ditambahkan"}`), nil
 	})
-	if err != nil || len(names) != 4 || answer == "" {
+	if err != nil || len(names) != 5 || answer == "" {
 		t.Fatalf("observer smoke test failed: %v; calls=%d", err, len(names))
 	}
 }

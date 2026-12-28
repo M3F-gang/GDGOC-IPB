@@ -659,6 +659,7 @@ func (a api) submitMilestoneProof(c *gin.Context) {
 	var checkpoint string
 	var previous string
 	var changes []byte
+	var snapshotData []byte
 	checkpointStatus := "not_connected"
 	if repositoryErr == nil {
 		repo, inspectErr := newRepositoryClient().inspect(ctx, repositoryAddress{Host: host, Path: path})
@@ -679,6 +680,7 @@ func (a api) submitMilestoneProof(c *gin.Context) {
 						checkpointStatus = "failed"
 					} else {
 						checkpointStatus = "recorded"
+						snapshotData = captureRepositorySnapshot(ctx, repositoryAddress{Host: host, Path: path}, checkpoint)
 					}
 				}
 			}
@@ -707,6 +709,7 @@ func (a api) submitMilestoneProof(c *gin.Context) {
 		if latest != previous {
 			checkpointStatus = "failed"
 			changes = nil
+			snapshotData = nil
 		}
 	}
 
@@ -730,7 +733,7 @@ func (a api) submitMilestoneProof(c *gin.Context) {
 		return
 	}
 	if checkpointStatus == "recorded" || checkpointStatus == "failed" {
-		if _, err = tx.ExecContext(ctx, `INSERT INTO repository_checkpoints(project_id,milestone_id,commit_hash,previous_hash,state,changes_json,error_message) VALUES(?,?,?,?,?,?,?)`, project(c).ID, msID, checkpoint, previous, checkpointStatus, nullableJSON(changes), checkpointError(checkpointStatus)); failed(c, err) {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO repository_checkpoints(project_id,milestone_id,commit_hash,previous_hash,state,changes_json,error_message,files_json) VALUES(?,?,?,?,?,?,?,?)`, project(c).ID, msID, checkpoint, previous, checkpointStatus, nullableJSON(changes), checkpointError(checkpointStatus), nullableJSON(snapshotData)); failed(c, err) {
 			return
 		}
 	}

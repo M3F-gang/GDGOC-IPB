@@ -1,5 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 
+export type RepositoryFileMeta = {
+  path: string
+  status: string
+  size?: number
+  binary?: boolean
+  truncated?: boolean
+}
+
 export type Repository = {
   connected: boolean
   host?: string
@@ -9,6 +17,9 @@ export type Repository = {
   customer_consent?: boolean
   freelancer_consent?: boolean
   ready?: boolean
+  files?: RepositoryFileMeta[]
+  file_count?: number
+  repository_truncated?: boolean
   checkpoints: { id: number; milestone_id: number | null; commit: string; previous: string; state: string; error: string; created_at: string; changes: { files: { path: string; status: string }[]; truncated: boolean } | null }[]
 }
 

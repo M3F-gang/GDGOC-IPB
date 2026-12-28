@@ -48,7 +48,7 @@ export default function RepositoryPanel({ projectId, editable }: { projectId: nu
             <p>Branch default: {repository.data.branch}</p>
             <label className="flex items-start gap-2">
               <input type="checkbox" checked={consent.isPending ? consent.variables : !!repository.data.consent} disabled={consent.isPending} onChange={e => consent.mutate(e.target.checked)} />
-              <span>Saya setuju perubahan repository publik dan catatan proyek dikirim ke Gemini untuk menjawab pertanyaan progres.</span>
+              <span>Saya setuju seluruh berkas repository publik dan catatan proyek dikirim ke Gemini untuk menjawab pertanyaan progres.</span>
             </label>
             {consent.error && <p role="alert">{consent.error.message}</p>}
             <p className="text-sm text-slate-600">
@@ -66,6 +66,22 @@ export default function RepositoryPanel({ projectId, editable }: { projectId: nu
                 </li>
               ))}
             </ol>
+            {repository.data.files && repository.data.files.length > 0 && (
+              <details className="border-t border-slate-200 pt-2">
+                <summary>Seluruh berkas repository ({repository.data.file_count ?? repository.data.files.length})</summary>
+                {repository.data.repository_truncated && <p className="text-sm text-slate-600">Daftar berkas dibatasi karena repository sangat besar.</p>}
+                <ul>
+                  {repository.data.files.map(file => (
+                    <li key={file.path}>
+                      {file.path}
+                      {file.size ? ` · ${file.size} B` : ''}
+                      {file.binary ? ' · biner' : ''}
+                      {file.truncated ? ' · terpotong' : ''}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {retry.error && <p role="alert">{retry.error.message}</p>}
           </>
         ) : editable && repository.data && (
@@ -77,7 +93,7 @@ export default function RepositoryPanel({ projectId, editable }: { projectId: nu
           </form>
         )}
         {!editable && repository.data && !repository.data.connected && <p>Freelancer belum menghubungkan repository.</p>}
-        <p className="text-sm text-slate-600">Checkpoint mencatat commit dan perubahan. Hasil AI perlu ditinjau bersama bukti lainnya.</p>
+        <p className="text-sm text-slate-600">Checkpoint mencatat commit, perubahan, dan seluruh berkas repository. Hasil AI perlu ditinjau bersama bukti lainnya.</p>
       </div>
     </section>
   )

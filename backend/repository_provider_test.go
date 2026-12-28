@@ -89,6 +89,40 @@ func TestPatchRedaction(t *testing.T) {
 	}
 }
 
+func TestSnapshotGithub(t *testing.T) {
+	hash := strings.Repeat("a", 40)
+	c := repositoryClient{http: &http.Client{Transport: repositoryTransport(func(r *http.Request) (*http.Response, error) {
+		body := ""
+		switch {
+		case strings.Contains(r.URL.Path, "/git/trees/"):
+			body = `{"tree":[{"path":"src/app.go","type":"blob","size":5},{"path":"README.md","type":"blob","size":3},{"path":"bin.dat","type":"blob","size":3}],"truncated":false}`
+		case strings.HasSuffix(r.URL.Path, "/src/app.go"):
+			body = "hello"
+		case strings.HasSuffix(r.URL.Path, "/README.md"):
+			body = "abc"
+		case strings.HasSuffix(r.URL.Path, "/bin.dat"):
+			body = "a\x00b"
+		default:
+			t.Fatalf("unexpected url %s", r.URL.String())
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+	})}}
+	snapshot, err := c.snapshot(context.Background(), repositoryAddress{"github.com", "team/project"}, hash)
+	if err != nil || len(snapshot.Files) != 3 || snapshot.Truncated {
+		t.Fatalf("snapshot: %+v err=%v", snapshot, err)
+	}
+	byPath := map[string]repositoryFile{}
+	for _, file := range snapshot.Files {
+		byPath[file.Path] = file
+	}
+	if byPath["src/app.go"].Content != "hello" || byPath["README.md"].Content != "abc" {
+		t.Fatalf("missing content: %+v", byPath)
+	}
+	if !byPath["bin.dat"].Binary || byPath["bin.dat"].Content != "" {
+		t.Fatalf("binary file should be tracked without content: %+v", byPath["bin.dat"])
+	}
+}
+
 func TestCompareGitlabAndBitbucket(t *testing.T) {
 	old, latest := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	cases := []struct {

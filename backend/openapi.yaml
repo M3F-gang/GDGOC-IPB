@@ -1271,6 +1271,36 @@
                       "type": "boolean",
                       "description": "Kedua pihak sudah menyetujui analisis repository"
                     },
+                    "files": {
+                      "type": "array",
+                      "description": "Seluruh berkas pada snapshot checkpoint terbaru tanpa isi",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "integer"
+                          },
+                          "binary": {
+                            "type": "boolean"
+                          },
+                          "truncated": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "file_count": {
+                      "type": "integer"
+                    },
+                    "repository_truncated": {
+                      "type": "boolean"
+                    },
                     "checkpoints": {
                       "type": "array",
                       "items": {
@@ -1472,7 +1502,52 @@
         },
         "responses": {
           "200": {
-            "description": "Berhasil"
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "answer": {
+                      "type": "string"
+                    },
+                    "checkpoint_id": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "previous": {
+                      "type": "string"
+                    },
+                    "commit": {
+                      "type": "string"
+                    },
+                    "files": {
+                      "type": "array",
+                      "description": "Seluruh berkas repository pada checkpoint terbaru",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "changed_files": {
+                      "type": "array",
+                      "description": "Berkas yang berubah dibanding checkpoint sebelumnya",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "file_count": {
+                      "type": "integer"
+                    },
+                    "repository_truncated": {
+                      "type": "boolean"
+                    },
+                    "limitation": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "Data tidak valid"

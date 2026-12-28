@@ -360,13 +360,19 @@ export default function CustomerPage() {
       throw new Error('Respons analisis tidak valid. Coba lagi.')
     }
     const files: { path: string }[] = Array.isArray(data.files) ? data.files : []
+    const changed: { path: string }[] = Array.isArray(data.changed_files) ? data.changed_files : []
+    const citations = Array.from(new Set([
+      data.previous && `Sebelumnya ${data.previous.slice(0, 12)}`,
+      data.commit && `Commit ${data.commit.slice(0, 12)}`,
+      ...changed.map((file) => file.path),
+      ...files.slice(0, 20).map((file) => file.path),
+    ].filter((item): item is string => Boolean(item))))
+    if (files.length > 20) {
+      citations.push(`+${files.length - 20} berkas lain`)
+    }
     const reply = {
       answer: data.limitation ? `${data.answer}\n\n${data.limitation}` : data.answer,
-      citations: [
-        data.previous && `Sebelumnya ${data.previous.slice(0, 12)}`,
-        data.commit && `Commit ${data.commit.slice(0, 12)}`,
-        ...files.map((file) => file.path),
-      ].filter((item): item is string => Boolean(item)),
+      citations,
     }
     setObserverByProject((prev) => ({
       ...prev,

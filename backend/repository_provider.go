@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,7 +10,11 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
+	"strings"
+	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 var commitHash = regexp.MustCompile(`^[a-fA-F0-9]{40,64}$`)
@@ -28,29 +33,34 @@ func newRepositoryClient() repositoryClient {
 }
 
 func (c repositoryClient) get(ctx context.Context, endpoint string, out any) error {
+	_, err := c.getWithHeader(ctx, endpoint, out)
+	return err
+}
+
+func (c repositoryClient) getWithHeader(ctx context.Context, endpoint string, out any) (http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "TrustBridge")
 	res, err := c.http.Do(req)
 	if err != nil {
-		return errors.New("repository tidak dapat dihubungi")
+		return nil, errors.New("repository tidak dapat dihubungi")
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("repository tidak dapat diakses secara publik (HTTP %d)", res.StatusCode)
+		return nil, fmt.Errorf("repository tidak dapat diakses secara publik (HTTP %d)", res.StatusCode)
 	}
 	limited := io.LimitReader(res.Body, 2*1024*1024+1)
 	body, err := io.ReadAll(limited)
 	if err != nil || len(body) > 2*1024*1024 {
-		return errors.New("respons repository terlalu besar")
+		return nil, errors.New("respons repository terlalu besar")
 	}
 	if err = json.Unmarshal(body, out); err != nil {
-		return errors.New("respons repository tidak valid")
+		return nil, errors.New("respons repository tidak valid")
 	}
-	return nil
+	return res.Header, nil
 }
 
 func (c repositoryClient) inspect(ctx context.Context, addr repositoryAddress) (publicRepository, error) {
@@ -245,5 +255,265 @@ func (c repositoryClient) compare(ctx context.Context, addr repositoryAddress, o
 		}
 		budget -= len(result.Files[i].Patch)
 	}
+	return result, nil
+}
+
+const (
+	snapshotMaxFiles      = 5000
+	snapshotMaxFileBytes  = 256 * 1024
+	snapshotMaxTotalBytes = 2 * 1024 * 1024
+	snapshotWorkers       = 8
+)
+
+type repositoryFile struct {
+	Path      string `json:"path"`
+	Status    string `json:"status"`
+	Size      int    `json:"size,omitempty"`
+	Binary    bool   `json:"binary,omitempty"`
+	Truncated bool   `json:"truncated,omitempty"`
+	Content   string `json:"content,omitempty"`
+}
+
+type repositorySnapshot struct {
+	Commit    string           `json:"commit"`
+	Files     []repositoryFile `json:"files"`
+	Truncated bool             `json:"truncated"`
+}
+
+func escapePath(path string) string {
+	parts := strings.Split(path, "/")
+	for i, part := range parts {
+		parts[i] = url.PathEscape(part)
+	}
+	return strings.Join(parts, "/")
+}
+
+func (c repositoryClient) rawFile(ctx context.Context, addr repositoryAddress, commit, path string, limit int) ([]byte, bool, error) {
+	var endpoint string
+	switch addr.Host {
+	case "github.com":
+		endpoint = "https://raw.githubusercontent.com/" + addr.Path + "/" + commit + "/" + escapePath(path)
+	case "gitlab.com":
+		endpoint = "https://gitlab.com/api/v4/projects/" + url.PathEscape(addr.Path) + "/repository/files/" + url.PathEscape(path) + "/raw?ref=" + url.QueryEscape(commit)
+	case "bitbucket.org":
+		endpoint = "https://api.bitbucket.org/2.0/repositories/" + addr.Path + "/src/" + commit + "/" + escapePath(path)
+	default:
+		return nil, false, errors.New("platform tidak didukung")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	req.Header.Set("User-Agent", "TrustBridge")
+	raw := &http.Client{Timeout: 10 * time.Second, Transport: c.http.Transport}
+	res, err := raw.Do(req)
+	if err != nil {
+		return nil, false, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, false, fmt.Errorf("berkas tidak dapat diakses (HTTP %d)", res.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, int64(limit)+1))
+	if err != nil {
+		return nil, false, err
+	}
+	truncated := len(body) > limit
+	if truncated {
+		body = body[:limit]
+	}
+	return body, truncated, nil
+}
+
+func (c repositoryClient) listFiles(ctx context.Context, addr repositoryAddress, commit string) ([]repositoryFile, bool, error) {
+	switch addr.Host {
+	case "github.com":
+		var res struct {
+			Tree []struct {
+				Path string `json:"path"`
+				Type string `json:"type"`
+				Size int    `json:"size"`
+			} `json:"tree"`
+			Truncated bool `json:"truncated"`
+		}
+		if err := c.get(ctx, "https://api.github.com/repos/"+addr.Path+"/git/trees/"+commit+"?recursive=1", &res); err != nil {
+			return nil, false, err
+		}
+		files := []repositoryFile{}
+		for _, entry := range res.Tree {
+			if entry.Type == "blob" {
+				files = append(files, repositoryFile{Path: entry.Path, Status: "present", Size: entry.Size})
+			}
+		}
+		return files, res.Truncated, nil
+	case "gitlab.com":
+		files := []repositoryFile{}
+		base := "https://gitlab.com/api/v4/projects/" + url.PathEscape(addr.Path) + "/repository/tree?ref=" + url.QueryEscape(commit) + "&recursive=true&per_page=100"
+		page := ""
+		for i := 0; i < 20; i++ {
+			endpoint := base
+			if page != "" {
+				endpoint += "&page=" + url.QueryEscape(page)
+			}
+			var entries []struct {
+				Path string `json:"path"`
+				Type string `json:"type"`
+			}
+			header, err := c.getWithHeader(ctx, endpoint, &entries)
+			if err != nil {
+				return nil, false, err
+			}
+			for _, entry := range entries {
+				if entry.Type == "blob" {
+					files = append(files, repositoryFile{Path: entry.Path, Status: "present"})
+				}
+			}
+			page = header.Get("X-Next-Page")
+			if page == "" {
+				return files, false, nil
+			}
+		}
+		return files, true, nil
+	case "bitbucket.org":
+		files := []repositoryFile{}
+		queue := []string{""}
+		requests := 0
+		for len(queue) > 0 {
+			dir := queue[0]
+			queue = queue[1:]
+			endpoint := "https://api.bitbucket.org/2.0/repositories/" + addr.Path + "/src/" + commit + "/"
+			if dir != "" {
+				endpoint += escapePath(dir) + "/"
+			}
+			endpoint += "?pagelen=100"
+			for endpoint != "" {
+				if requests >= 40 {
+					return files, true, nil
+				}
+				requests++
+				var res struct {
+					Next   string `json:"next"`
+					Values []struct {
+						Path string `json:"path"`
+						Type string `json:"type"`
+						Size int    `json:"size"`
+					} `json:"values"`
+				}
+				if err := c.get(ctx, endpoint, &res); err != nil {
+					return nil, false, err
+				}
+				for _, entry := range res.Values {
+					switch entry.Type {
+					case "commit_file":
+						files = append(files, repositoryFile{Path: entry.Path, Status: "present", Size: entry.Size})
+					case "commit_directory":
+						queue = append(queue, entry.Path)
+					}
+				}
+				endpoint = res.Next
+			}
+		}
+		return files, false, nil
+	default:
+		return nil, false, errors.New("platform tidak didukung")
+	}
+}
+
+func (c repositoryClient) fetchSnapshotContents(ctx context.Context, addr repositoryAddress, commit string, files []repositoryFile) {
+	if len(files) == 0 {
+		return
+	}
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	remaining := snapshotMaxTotalBytes
+	workers := snapshotWorkers
+	if len(files) < workers {
+		workers = len(files)
+	}
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for index := range jobs {
+				f := &files[index]
+				if f.Size > snapshotMaxFileBytes {
+					f.Truncated = true
+					continue
+				}
+				mu.Lock()
+				if remaining <= 0 {
+					mu.Unlock()
+					f.Truncated = true
+					continue
+				}
+				reserve := snapshotMaxFileBytes
+				if reserve > remaining {
+					reserve = remaining
+				}
+				remaining -= reserve
+				mu.Unlock()
+				data, cut, err := c.rawFile(ctx, addr, commit, f.Path, reserve)
+				if err != nil {
+					mu.Lock()
+					remaining += reserve
+					mu.Unlock()
+					f.Truncated = true
+					continue
+				}
+				mu.Lock()
+				remaining += reserve - len(data)
+				mu.Unlock()
+				if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
+					f.Binary = true
+					if f.Size == 0 {
+						f.Size = len(data)
+					}
+					continue
+				}
+				if f.Size == 0 {
+					f.Size = len(data)
+				}
+				f.Content = string(data)
+				if cut {
+					f.Truncated = true
+				}
+			}
+		}()
+	}
+	for i := range files {
+		if ctx.Err() != nil {
+			break
+		}
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	if ctx.Err() != nil {
+		for i := range files {
+			if files[i].Content == "" && !files[i].Binary && !files[i].Truncated {
+				files[i].Truncated = true
+			}
+		}
+	}
+}
+
+func (c repositoryClient) snapshot(ctx context.Context, addr repositoryAddress, commit string) (repositorySnapshot, error) {
+	result := repositorySnapshot{Commit: commit, Files: []repositoryFile{}}
+	if !commitHash.MatchString(commit) {
+		return result, errors.New("commit tidak valid")
+	}
+	files, truncated, err := c.listFiles(ctx, addr, commit)
+	if err != nil {
+		return result, err
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
+	if len(files) > snapshotMaxFiles {
+		files = files[:snapshotMaxFiles]
+		truncated = true
+	}
+	result.Truncated = truncated
+	result.Files = files
+	c.fetchSnapshotContents(ctx, addr, commit, result.Files)
 	return result, nil
 }

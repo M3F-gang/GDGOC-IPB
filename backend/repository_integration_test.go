@@ -14,7 +14,7 @@ import (
 type observerFake struct{ testAgent }
 
 func (*observerFake) Observe(ctx context.Context, question string, read ai.Read) (string, error) {
-	for _, name := range []string{"ambil_checkpoint", "ambil_perubahan", "ambil_target_milestone", "ambil_catatan_progres"} {
+	for _, name := range []string{"ambil_checkpoint", "ambil_repository", "ambil_perubahan", "ambil_target_milestone", "ambil_catatan_progres"} {
 		if _, err := read(name); err != nil {
 			return "", err
 		}
@@ -32,8 +32,9 @@ func TestRepositoryObserverIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = a.pool.Exec(`INSERT INTO repository_checkpoints(project_id,commit_hash,previous_hash,state,changes_json) VALUES (1,?,?,'recorded',?)`,
-		strings.Repeat("b", 40), strings.Repeat("a", 40), `{"files":[{"path":"app.go","status":"modified","patch":"+ func login() {}"}],"truncated":false}`)
+	filesJSON := `{"commit":"` + strings.Repeat("b", 40) + `","files":[{"path":"app.go","status":"present","content":"+ func login() {}"}],"truncated":false}`
+	_, err = a.pool.Exec(`INSERT INTO repository_checkpoints(project_id,commit_hash,previous_hash,state,changes_json,files_json) VALUES (1,?,?,'recorded',?,?)`,
+		strings.Repeat("b", 40), strings.Repeat("a", 40), `{"files":[{"path":"app.go","status":"modified","patch":"+ func login() {}"}],"truncated":false}`, filesJSON)
 	if err != nil {
 		t.Fatal(err)
 	}
