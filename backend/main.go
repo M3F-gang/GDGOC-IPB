@@ -122,6 +122,7 @@ func (a api) handler() http.Handler {
 	project.POST("/repository/checkpoints/:checkpoint/retry", freelancerOnly, a.retryCheckpoint)
 	project.PUT("/repository/ai-consent", a.repositoryConsent)
 	project.POST("/repository/observe", customer, a.observeRepository)
+	project.GET("/repository/observations", a.listRepositoryObservations)
 	project.POST("/members", customer, a.invite)
 	project.DELETE("/members/:userId", customer, a.removeMember)
 	project.POST("/milestones/:milestoneId/fund", customer, a.fundMilestone)

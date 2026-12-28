@@ -82,6 +82,19 @@ func TestRepositoryObserverIntegration(t *testing.T) {
 	if strings.Contains(output, "func login") {
 		t.Fatal("raw patch exposed in answer")
 	}
+	saved := call("1", "GET", "repository/observations", "", 200)
+	var observations struct {
+		Answers []struct {
+			ID        int64    `json:"id"`
+			Question  string   `json:"question"`
+			Answer    string   `json:"answer"`
+			Citations []string `json:"citations"`
+		} `json:"answers"`
+	}
+	if err = json.Unmarshal([]byte(saved), &observations); err != nil || len(observations.Answers) != 1 || observations.Answers[0].Answer != "Satu file berubah." || observations.Answers[0].Question != "Apa perubahan?" || len(observations.Answers[0].Citations) == 0 {
+		t.Fatal(saved, err)
+	}
+	call("3", "GET", "repository/observations", "", 404)
 	call("2", "POST", "repository/observe", `{"question":"Apa perubahan?"}`, 403)
 	call("2", "PUT", "repository/ai-consent", `{"accepted":false}`, 204)
 	call("1", "POST", "repository/observe", `{"question":"Apa perubahan?"}`, 403)

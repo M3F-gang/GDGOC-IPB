@@ -134,6 +134,12 @@ function formatNowShort(): string {
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
 }
 
+function formatShortTime(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
 export default function CustomerPage() {
   const { data: account } = useProfile()
   const accountAction = useAccountAction()
@@ -174,6 +180,33 @@ export default function CustomerPage() {
   }, [rawProjects, selectedProjectId])
 
   const activeApiProjectId = activeApiProject?.id ?? null
+
+  useEffect(() => {
+    if (!activeApiProjectId) return
+    let cancelled = false
+    const key = String(activeApiProjectId)
+    fetch(`/api/projects/${activeApiProjectId}/repository/observations`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !Array.isArray(data.answers)) return
+        const server: ObserverAnswer[] = data.answers.map((item: { id: number; question: string; answer: string; citations?: string[]; created_at: string }) => ({
+          id: `obs-${item.id}`,
+          question: item.question,
+          answer: item.answer,
+          citations: Array.isArray(item.citations) ? item.citations : [],
+          timestamp: formatShortTime(item.created_at),
+        }))
+        setObserverByProject((prev) => {
+          const local = prev[key] ?? []
+          const serverIds = new Set(server.map((item) => item.id))
+          return { ...prev, [key]: [...local.filter((item) => !serverIds.has(item.id)), ...server] }
+        })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [activeApiProjectId])
 
   const freelancersQuery = useFreelancers(isLoggedIn, {
     projectId: activeApiProjectId,
@@ -361,26 +394,27 @@ export default function CustomerPage() {
     }
     const files: { path: string }[] = Array.isArray(data.files) ? data.files : []
     const changed: { path: string }[] = Array.isArray(data.changed_files) ? data.changed_files : []
-    const citations = Array.from(new Set([
-      data.previous && `Sebelumnya ${data.previous.slice(0, 12)}`,
+    const changedPaths = Array.from(new Set(changed.map((file) => file.path).filter(Boolean)))
+    const fallbackCitations = [
       data.commit && `Commit ${data.commit.slice(0, 12)}`,
-      ...changed.map((file) => file.path),
-      ...files.slice(0, 20).map((file) => file.path),
-    ].filter((item): item is string => Boolean(item))))
-    if (files.length > 20) {
-      citations.push(`+${files.length - 20} berkas lain`)
-    }
-    const reply = {
+      data.previous && `Sebelumnya ${data.previous.slice(0, 12)}`,
+      ...changedPaths.slice(0, 6),
+      changedPaths.length > 6 && `+${changedPaths.length - 6} berkas berubah`,
+      changedPaths.length === 0 && files.length > 0 && `${files.length} berkas diperiksa`,
+    ].filter((item): item is string => Boolean(item))
+    const citations = Array.isArray(data.citations) && data.citations.length > 0 ? data.citations : fallbackCitations
+    const entry: ObserverAnswer = {
+      id: typeof data.id === 'number' ? `obs-${data.id}` : `obs-local-${Date.now()}`,
+      question,
       answer: data.limitation ? `${data.answer}\n\n${data.limitation}` : data.answer,
       citations,
+      timestamp: typeof data.created_at === 'string' ? formatShortTime(data.created_at) : formatNowShort(),
     }
-    setObserverByProject((prev) => ({
-      ...prev,
-      [activeProject.id]: [
-        { ...reply, question, id: 'obs-' + Date.now(), timestamp: formatNowShort() },
-        ...(prev[activeProject.id] ?? []),
-      ],
-    }))
+    setObserverByProject((prev) => {
+      const key = activeProject.id
+      const existing = prev[key] ?? []
+      return { ...prev, [key]: [entry, ...existing.filter((item) => item.id !== entry.id)] }
+    })
   }
 
   async function handleToggleInvite(candidate: FreelancerDirectoryItem) {

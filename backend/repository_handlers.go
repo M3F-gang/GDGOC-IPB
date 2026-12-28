@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"trustbridge/internal/ai"
 )
 
@@ -364,7 +365,19 @@ func (a api) observeRepository(c *gin.Context) {
 	for i := range comparison.Files {
 		comparison.Files[i].Patch = ""
 	}
+	citations := observerCitations(previous, commit, comparison.Files, len(snapshot.Files))
+	citationsJSON, _ := json.Marshal(citations)
+	savedAt := time.Now().UTC().Truncate(time.Second)
+	result, err := a.pool.ExecContext(c.Request.Context(), `INSERT INTO repository_observer_answers(project_id,user_id,question,answer,citations_json,commit_hash,previous_hash,created_at) VALUES(?,?,?,?,?,?,?,?)`, project(c).ID, user(c).ID, in.Question, answer, string(citationsJSON), commit, previous, savedAt)
+	if failed(c, err) {
+		return
+	}
+	savedID, _ := result.LastInsertId()
+	_, _ = a.pool.ExecContext(c.Request.Context(), `DELETE FROM repository_observer_answers WHERE project_id=? AND created_at<=UTC_TIMESTAMP()-INTERVAL 24 HOUR`, project(c).ID)
 	c.JSON(200, gin.H{
+		"id":                   savedID,
+		"created_at":           savedAt.Format(time.RFC3339),
+		"citations":            citations,
 		"answer":               answer,
 		"checkpoint_id":        id,
 		"previous":             previous,
@@ -375,6 +388,77 @@ func (a api) observeRepository(c *gin.Context) {
 		"repository_truncated": snapshot.Truncated,
 		"limitation":           "Fungsi tidak dijalankan atau diuji. Isi biner, file sensitif, dan baris rahasia tidak dikirim ke AI.",
 	})
+}
+
+func observerCitations(previous, commit string, changed []repositoryChange, fileCount int) []string {
+	citations := []string{}
+	short := func(hash string) string {
+		if len(hash) > 12 {
+			return hash[:12]
+		}
+		return hash
+	}
+	if commit != "" {
+		citations = append(citations, "Commit "+short(commit))
+	}
+	if previous != "" {
+		citations = append(citations, "Sebelumnya "+short(previous))
+	}
+	seen := map[string]bool{}
+	added := 0
+	for _, file := range changed {
+		if file.Path == "" || seen[file.Path] {
+			continue
+		}
+		seen[file.Path] = true
+		if added < 6 {
+			citations = append(citations, file.Path)
+		}
+		added++
+	}
+	if added > 6 {
+		citations = append(citations, "+"+strconv.Itoa(added-6)+" berkas berubah")
+	}
+	if added == 0 && fileCount > 0 {
+		citations = append(citations, strconv.Itoa(fileCount)+" berkas diperiksa")
+	}
+	return citations
+}
+
+func (a api) listRepositoryObservations(c *gin.Context) {
+	ctx := c.Request.Context()
+	_, _ = a.pool.ExecContext(ctx, `DELETE FROM repository_observer_answers WHERE project_id=? AND created_at<=UTC_TIMESTAMP()-INTERVAL 24 HOUR`, project(c).ID)
+	rows, err := a.pool.QueryContext(ctx, `SELECT id,question,answer,citations_json,commit_hash,created_at FROM repository_observer_answers WHERE project_id=? AND created_at>UTC_TIMESTAMP()-INTERVAL 24 HOUR ORDER BY id DESC LIMIT 50`, project(c).ID)
+	if failed(c, err) {
+		return
+	}
+	defer rows.Close()
+	answers := []gin.H{}
+	for rows.Next() {
+		var id int64
+		var question, answer, commit string
+		var citations []byte
+		var createdAt time.Time
+		if failed(c, rows.Scan(&id, &question, &answer, &citations, &commit, &createdAt)) {
+			return
+		}
+		list := []string{}
+		if len(citations) > 0 {
+			_ = json.Unmarshal(citations, &list)
+		}
+		answers = append(answers, gin.H{
+			"id":         id,
+			"question":   question,
+			"answer":     answer,
+			"citations":  list,
+			"commit":     commit,
+			"created_at": createdAt.UTC().Format(time.RFC3339),
+		})
+	}
+	if failed(c, rows.Err()) {
+		return
+	}
+	c.JSON(200, gin.H{"answers": answers})
 }
 
 func observerFailureReason(err error) string {

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import type { CustomerProjectState } from '../types'
 import RepositoryPanel from '../../components/workspace/RepositoryPanel'
+import MarkdownAnswer from '../../components/workspace/MarkdownAnswer'
 import { useRepository } from '../../lib/repositoryApi'
 
 type Props = {
@@ -122,12 +123,13 @@ export default function ObserverPageTab({ project, onAskObserver }: Props) {
                   <strong className="text-[13.5px] text-[#0f172a]">{entry.question}</strong>
                   <span className="text-[11.5px] text-[#475569]">{entry.timestamp}</span>
                 </div>
-                <p className="m-0 text-[13.5px] text-[#334155] leading-relaxed">{entry.answer}</p>
+                <MarkdownAnswer text={entry.answer} />
                 {entry.citations.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11.5px] text-[#475569]">Rujukan:</span>
                     {entry.citations.map((cite) => (
-                      <span key={cite} className="tbc-status tbc-status-muted">
-                        Rujukan: {cite}
+                      <span key={cite} className="tbc-status tbc-status-muted tbc-citation">
+                        {cite}
                       </span>
                     ))}
                   </div>

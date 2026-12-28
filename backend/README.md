@@ -57,7 +57,7 @@ Hasil menunjukkan commit, daftar seluruh berkas repository, perubahan file, dan 
 
 Repository publik masih dapat memuat rahasia. Backend menyaring beberapa nama file dan pola rahasia sebelum mengirim isi berkas ke Gemini, tetapi penyaringan ini tidak menjamin semua data sensitif terdeteksi. Gunakan repository yang memang aman untuk dibagikan.
 
-API repository tersedia di `/api/projects/{id}/repository`, `/repository/ai-consent`, `/repository/observe`, dan `/repository/checkpoints/{checkpoint}/retry`. Dokumentasi terperinci tersedia pada OpenAPI. Saat API dimulai, Goose menjalankan migrasi `009`, `010`, dan `011`.
+API repository tersedia di `/api/projects/{id}/repository`, `/repository/ai-consent`, `/repository/observe`, `/repository/observations`, dan `/repository/checkpoints/{checkpoint}/retry`. Jawaban Pengamat Klien disimpan di tabel `repository_observer_answers` dan ditampilkan kembali setelah halaman dimuat ulang, lalu dihapus otomatis setelah 24 jam. Dokumentasi terperinci tersedia pada OpenAPI. Saat API dimulai, Goose menjalankan migrasi `009`, `010`, `011`, dan `012`.
 
 ## Analisis AI di chat
 
