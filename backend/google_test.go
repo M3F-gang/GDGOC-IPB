@@ -49,7 +49,7 @@ func TestGoogleLogin(t *testing.T) {
 		{"wrong password", customerRole, "different", 401},
 		{"link existing", customerRole, "test-only", 204},
 		{"admin", "Admin", "", 403},
-		{"freelancer", "Freelancer", "", 403},
+		{"freelancer", "Freelancer", "", 409},
 		{"role changed", "Admin", "", 403},
 		{"wrong audience", "", "", 401},
 		{"wrong issuer", "", "", 401},

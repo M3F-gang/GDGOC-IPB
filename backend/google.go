@@ -74,6 +74,7 @@ func (a api) googleLogin(c *gin.Context) {
 		Credential string `binding:"required,max=16384"`
 		Password   string
 		Remember   bool
+		Role       string
 	}
 	if !bind(c, &in) {
 		return
@@ -100,9 +101,13 @@ func (a api) googleLogin(c *gin.Context) {
 	}
 	defer tx.Rollback()
 	q := a.q.WithTx(tx)
+	targetRole := customerRole
+	if in.Role == "Freelancer" {
+		targetRole = "Freelancer"
+	}
 	u, err := q.GoogleAccount(ctx, token.Subject)
 	if errors.Is(err, sql.ErrNoRows) {
-		id, ok := linkCustomer(c, q, token.Subject, identity, in.Password)
+		id, ok := linkCustomer(c, q, token.Subject, identity, in.Password, targetRole)
 		if ok {
 			startSession(c, tx, id, in.Remember)
 		}
@@ -111,14 +116,14 @@ func (a api) googleLogin(c *gin.Context) {
 	if failed(c, err) {
 		return
 	}
-	if u.Role != customerRole {
-		fail(c, 403, "Login Google hanya tersedia untuk pelanggan.")
+	if u.Role != customerRole && u.Role != "Freelancer" {
+		fail(c, 403, "Login Google hanya tersedia untuk pelanggan dan freelancer.")
 		return
 	}
 	startSession(c, tx, u.ID, in.Remember)
 }
 
-func linkCustomer(c *gin.Context, q *db.Queries, subject string, identity googleIdentity, password string) (int64, bool) {
+func linkCustomer(c *gin.Context, q *db.Queries, subject string, identity googleIdentity, password string, targetRole string) (int64, bool) {
 	ctx := c.Request.Context()
 	email := strings.ToLower(strings.TrimSpace(identity.Email))
 	u, err := q.Credentials(ctx, email)
@@ -130,12 +135,12 @@ func linkCustomer(c *gin.Context, q *db.Queries, subject string, identity google
 		}
 		runes := []rune(name)
 		u.ID, err = q.Register(ctx, db.RegisterParams{
-			Name: string(runes[:min(len(runes), 32)]), Email: email, Role: customerRole, PasswordHash: "!",
+			Name: string(runes[:min(len(runes), 32)]), Email: email, Role: targetRole, PasswordHash: "!",
 		})
 	case failed(c, err):
 		return 0, false
-	case u.Role != customerRole:
-		fail(c, 403, "Login Google hanya tersedia untuk pelanggan.")
+	case u.Role != customerRole && u.Role != "Freelancer":
+		fail(c, 403, "Login Google hanya tersedia untuk pelanggan dan freelancer.")
 		return 0, false
 	case password == "":
 		c.AbortWithStatusJSON(409, gin.H{"code": "password_required", "error": "Konfirmasi kata sandi TrustBridge untuk menghubungkan akun Google."})

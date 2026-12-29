@@ -1,0 +1,38 @@
+{
+  "description": "30 skenario pesan klien fiktif untuk pengujian akurasi klasifikasi Agen AI TrustBridge (Bab 4.4 Proposal)",
+  "total": 30,
+  "cases": [
+    { "id": 1, "expected_label": "Revisi", "message": "Kak, warna tombol utama di halaman beranda tolong diganti jadi biru laut ya.", "clause_ref": "Klausul 1 - Tampilan & Warna" },
+    { "id": 2, "expected_label": "Revisi", "message": "Jenis huruf judulnya terlalu tipis, bisa ditebalkan sedikit?", "clause_ref": "Klausul 1 - Tipografi" },
+    { "id": 3, "expected_label": "Revisi", "message": "Foto tim di halaman Tentang Kami posisinya agak miring di HP, tolong dirapikan.", "clause_ref": "Klausul 2 - Responsif Mobile" },
+    { "id": 4, "expected_label": "Revisi", "message": "Teks di bagian footer ada typo 'Perusahan', tolong diperbaiki jadi 'Perusahaan'.", "clause_ref": "Klausul 1 - Konten Teks" },
+    { "id": 5, "expected_label": "Revisi", "message": "Jarak antar kartu layanan di halaman Layanan terlalu rapat, boleh ditambah spasi?", "clause_ref": "Klausul 1 - Tata Letak" },
+    { "id": 6, "expected_label": "Revisi", "message": "Logo perusahaan di navbar kurang besar sedikit, tolong perbesar 20%.", "clause_ref": "Klausul 1 - Header & Navigasi" },
+    { "id": 7, "expected_label": "Revisi", "message": "Nomor WhatsApp di halaman Kontak salah ketik, ganti ke 081234567890.", "clause_ref": "Klausul 1 - Konten Kontak" },
+    { "id": 8, "expected_label": "Revisi", "message": "Peta lokasi di halaman Kontak belum muncul saat dibuka di Safari.", "clause_ref": "Klausul 2 - Kompatibilitas Browser" },
+    { "id": 9, "expected_label": "Revisi", "message": "Urutan menu di header tolong ditukar: Beranda, Layanan, Portofolio, Tentang, Kontak.", "clause_ref": "Klausul 1 - Header & Navigasi" },
+    { "id": 10, "expected_label": "Revisi", "message": "Gambar banner utama terlalu gelap, tolong cerahkan sedikit.", "clause_ref": "Klausul 1 - Aset Visual" },
+
+    { "id": 11, "expected_label": "Pekerjaan Tambahan", "message": "Sekalian buatkan dashboard admin untuk kelola artikel dan data pengunjung ya.", "clause_ref": "Di luar scope website statis 5 halaman" },
+    { "id": 12, "expected_label": "Pekerjaan Tambahan", "message": "Tambahkan fitur pembayaran online pakai QRIS dan Virtual Account.", "clause_ref": "Di luar scope website statis 5 halaman" },
+    { "id": 13, "expected_label": "Pekerjaan Tambahan", "message": "Bisa sekalian buatkan sistem login dan registrasi untuk member?", "clause_ref": "Di luar scope website statis 5 halaman" },
+    { "id": 14, "expected_label": "Pekerjaan Tambahan", "message": "Saya mau ada fitur multi-bahasa (Indonesia dan Inggris) di semua halaman.", "clause_ref": "Fitur baru di luar kesepakatan awal" },
+    { "id": 15, "expected_label": "Pekerjaan Tambahan", "message": "Tolong tambahkan halaman khusus karir lengkap dengan form upload CV ke database.", "clause_ref": "Halaman ke-6 & backend di luar scope" },
+    { "id": 16, "expected_label": "Pekerjaan Tambahan", "message": "Bisa integrasikan live chat AI customer service di pojok kanan bawah?", "clause_ref": "Integrasi pihak ketiga di luar scope" },
+    { "id": 17, "expected_label": "Pekerjaan Tambahan", "message": "Buatkan juga fitur export laporan bulanan ke PDF dan Excel untuk admin.", "clause_ref": "Fitur dashboard & pelaporan di luar scope" },
+    { "id": 18, "expected_label": "Pekerjaan Tambahan", "message": "Saya ingin ada halaman blog dinamis dengan kategori dan kolom komentar.", "clause_ref": "CMS dinamis di luar website statis" },
+    { "id": 19, "expected_label": "Pekerjaan Tambahan", "message": "Tolong hubungkan form kontak ke WhatsApp API otomatis agar langsung kirim pesan.", "clause_ref": "Integrasi WhatsApp API di luar scope" },
+    { "id": 20, "expected_label": "Pekerjaan Tambahan", "message": "Tambahkan fitur booking jadwal konsultasi dengan kalender interaktif.", "clause_ref": "Sistem reservasi di luar scope" },
+
+    { "id": 21, "expected_label": "Perlu Klarifikasi", "message": "Tolong bagian depannya dibikin lebih bagus dan modern lagi ya kak.", "clause_ref": "Permintaan terlalu umum, perlu kriteria spesifik" },
+    { "id": 22, "expected_label": "Perlu Klarifikasi", "message": "Sekalian rapikan semuanya biar siap dipakai minggu depan.", "clause_ref": "Kata ambigu 'sekalian' dan 'semuanya'" },
+    { "id": 23, "expected_label": "Perlu Klarifikasi", "message": "Kayaknya ada yang kurang pas di halaman profil, coba dicek lagi.", "clause_ref": "Bagian yang dimaksud tidak spesifik" },
+    { "id": 24, "expected_label": "Perlu Klarifikasi", "message": "Tambahkan fitur yang standar ada di website perusahaan besar.", "clause_ref": "Daftar fitur tidak disebutkan secara jelas" },
+    { "id": 25, "expected_label": "Perlu Klarifikasi", "message": "Warnanya kurang cocok sama selera saya, ganti yang lebih enak dilihat.", "clause_ref": "Referensi warna tidak disebutkan" },
+    { "id": 26, "expected_label": "Perlu Klarifikasi", "message": "Nanti tolong sesuaikan juga sama kebutuhan tim marketing kami.", "clause_ref": "Kebutuhan tim marketing belum dirinci" },
+    { "id": 27, "expected_label": "Perlu Klarifikasi", "message": "Halaman produknya dibikin lebih interaktif aja biar menarik.", "clause_ref": "Bentuk interaksi belum dijelaskan" },
+    { "id": 28, "expected_label": "Perlu Klarifikasi", "message": "Tolong update kontennya pakai data terbaru yang kemarin sempat dibahas.", "clause_ref": "Rujukan data tidak dilampirkan" },
+    { "id": 29, "expected_label": "Perlu Klarifikasi", "message": "Bisa dipercepat prosesnya dan ditambahin sedikit animasi biar keren?", "clause_ref": "Jenis animasi dan target halaman tidak jelas" },
+    { "id": 30, "expected_label": "Perlu Klarifikasi", "message": "Kalau bisa sekalian dioptimasi supaya langsung muncul di halaman 1 Google.", "clause_ref": "Cakupan SEO/optimasi di luar spesifikasi teknis" }
+  ]
+}

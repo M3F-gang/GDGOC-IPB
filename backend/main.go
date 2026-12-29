@@ -106,6 +106,7 @@ func (a api) handler() http.Handler {
 	v.POST("/logout", a.logout)
 	secure := v.Group("", a.session)
 	secure.GET("/me", a.me)
+	secure.DELETE("/me", a.deleteAccount)
 	secure.PUT("/freelancer/profile", a.saveFreelancerProfile)
 	secure.GET("/freelancers", a.listFreelancers)
 	secure.GET("/admin/me", admin, func(c *gin.Context) { c.JSON(200, user(c)) })

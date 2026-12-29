@@ -63,7 +63,7 @@ export default function Login({ adminOnly = false }: { adminOnly?: boolean }) {
   }
 
   function loginGoogle(credential: string) {
-    action.mutate({ type: 'login/google', credential, remember: !register && remember }, {
+    action.mutate({ type: 'login/google', credential, remember: !register && remember, role: screen === 'freelancer' ? 'Freelancer' : 'Pelanggan biasa' }, {
       onError(error) {
         if ('code' in error && error.code === 'password_required') {
           action.reset()
@@ -80,6 +80,17 @@ export default function Login({ adminOnly = false }: { adminOnly?: boolean }) {
       <p>{profile.email}</p>
       <Link className="entry-link" to={accountHome(profile)}>Buka ruang kerja</Link>
       <Button disabled={busy} onClick={() => action.mutate({ type: 'logout' })}><LogOut aria-hidden />Keluar</Button>
+      <Button
+        variant="destructive"
+        disabled={busy}
+        onClick={() => {
+          if (window.confirm('Yakin ingin menghapus akun ini secara permanen? Semua data terkait akan dihapus.')) {
+            action.mutate({ type: 'deleteAccount' })
+          }
+        }}
+      >
+        Hapus Akun
+      </Button>
     </div> : <>
       {screen === 'help' ? <p className="entry-help">
         Untuk akun dengan kata sandi, periksa pengelola kata sandi di browser Anda. Pengaturan ulang lewat email belum tersedia.
@@ -96,7 +107,7 @@ export default function Login({ adminOnly = false }: { adminOnly?: boolean }) {
           {busy ? 'Memproses…' : linking ? 'Hubungkan dan masuk' : screen === 'freelancer' ? 'Daftar dan lanjutkan' : register ? 'Daftar' : 'Masuk'}
         </Button>
       </form>}
-      {!adminOnly && screen !== 'freelancer' && !linking && <CustomerGoogleLogin busy={busy} onLogin={loginGoogle} />}
+      {!adminOnly && !linking && <CustomerGoogleLogin busy={busy} onLogin={loginGoogle} />}
       {!adminOnly && <div className="entry-switch">
         {screen === 'help' || linking ? <button className="entry-link" disabled={busy} onClick={() => choose('login')}>
           {linking ? 'Batal' : 'Kembali ke halaman masuk'}

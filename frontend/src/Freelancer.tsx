@@ -366,19 +366,37 @@ export default function Freelancer() {
                   </button>
                 </section>
               ) : !activeProject ? (
-                <section className="fl-card">
-                  <h1>Belum ada proyek aktif</h1>
-                  <p className="fl-sub">
-                    Belum ada proyek yang terhubung ke akun Anda. Ambil proyek terbuka atau tunggu undangan dari pelanggan.
-                  </p>
-                  <button
-                    type="button"
-                    className="tbc-btn tbc-btn-primary"
-                    onClick={() => setSection('cari')}
-                  >
-                    Cari Proyek Terbuka
-                  </button>
-                </section>
+                <div className="grid gap-4">
+                  <div className="fl-earn-grid">
+                    <div className="fl-earn-box">
+                      <span>Proyek Aktif</span>
+                      <strong>0</strong>
+                    </div>
+                    <div className="fl-earn-box">
+                      <span>Tertahan di Escrow</span>
+                      <strong>{formatRp(totalEscrow)}</strong>
+                    </div>
+                    <div className="fl-earn-box">
+                      <span>Dana Dilepas</span>
+                      <strong>{formatRp(totalReleased)}</strong>
+                    </div>
+                  </div>
+                  <section className="fl-card">
+                    <h1>Belum ada proyek aktif</h1>
+                    <p className="fl-sub">
+                      Belum ada proyek yang terhubung ke akun Anda. Ambil proyek terbuka atau tunggu undangan dari pelanggan.
+                    </p>
+                    <div>
+                      <button
+                        type="button"
+                        className="tbc-btn tbc-btn-primary"
+                        onClick={() => setSection('cari')}
+                      >
+                        Cari Proyek Terbuka
+                      </button>
+                    </div>
+                  </section>
+                </div>
               ) : (
                 <>
                   <div className="fl-project-tabs">
@@ -508,7 +526,8 @@ export default function Freelancer() {
           )}
 
           {section === 'cari' && (
-            <>
+            <section className="fl-card">
+              <h2>Cari Proyek Terbuka</h2>
               <div className="fl-filter-row" role="group" aria-label="Filter kategori proyek">
                 {(['Semua', 'Company Profile', 'Landing Page', 'Web App', 'Toko Online'] as Category[]).map((cat) => (
                   <button
@@ -564,7 +583,7 @@ export default function Freelancer() {
                   )}
                 </div>
               )}
-            </>
+            </section>
           )}
 
           {section === 'chat' && (

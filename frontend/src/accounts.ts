@@ -25,8 +25,9 @@ export function accountHome(profile: Profile) {
 
 type Action =
   | { type: 'logout' }
+  | { type: 'deleteAccount' }
   | { type: 'login' | 'register'; data: FormData; role: Role | null; remember: boolean }
-  | { type: 'login/google'; credential: string; password?: string; remember: boolean }
+  | { type: 'login/google'; credential: string; password?: string; remember: boolean; role?: Role }
   | { type: 'freelancer/profile'; data: FreelancerDetails }
 const profileKey = ['session', 'profile'] as const
 
@@ -55,10 +56,15 @@ export function useAccountAction() {
     gcTime: 0,
     mutationFn: async (action: Action) => {
       const endpoint = action.type === 'login' && action.role === 'Admin' ? '/api/admin/login' : '/api/' + action.type
+      if (action.type === 'deleteAccount') {
+        const res = await fetch('/api/me', { method: 'DELETE' })
+        if (!res.ok) throw new Error('Gagal menghapus akun.')
+        return null
+      }
       const body = action.type === 'logout' ? undefined
         : action.type === 'freelancer/profile' ? action.data
         : action.type === 'login/google'
-          ? { credential: action.credential, password: action.password, remember: action.remember }
+          ? { credential: action.credential, password: action.password, remember: action.remember, role: action.role }
           : { ...Object.fromEntries(action.data), role: action.role, remember: action.remember }
       const response = await fetch(endpoint, {
         method: action.type === 'freelancer/profile' ? 'PUT' : 'POST',

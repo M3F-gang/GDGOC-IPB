@@ -136,6 +136,18 @@ func (a api) logout(c *gin.Context) {
 	setCookie(c, "", -1)
 	c.Status(204)
 }
+func (a api) deleteAccount(c *gin.Context) {
+	u := user(c)
+	ctx := c.Request.Context()
+	if _, err := a.pool.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, u.ID); failed(c, err) {
+		return
+	}
+	if _, err := a.pool.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, u.ID); failed(c, err) {
+		return
+	}
+	setCookie(c, "", -1)
+	c.Status(204)
+}
 func (a api) session(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	t, _ := c.Cookie(cookie)
