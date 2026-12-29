@@ -192,6 +192,7 @@ function useInvalidateProjects() {
     void qc.invalidateQueries({ queryKey: ['api', 'projects'] })
     void qc.invalidateQueries({ queryKey: ['api', 'open-projects'] })
     void qc.invalidateQueries({ queryKey: ['api', 'freelancers'] })
+    void qc.invalidateQueries({ queryKey: ['api', 'milestone-history'] })
   }
 }
 

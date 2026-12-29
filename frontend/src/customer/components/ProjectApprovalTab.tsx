@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { formatRupiah } from '../data'
 import type { CustomerProjectState, MilestoneStatus } from '../types'
 import ProjectProgressStepper from './ProjectProgressStepper'
+import MilestoneHistory from '../../components/workspace/MilestoneHistory'
 
 type Props = {
   project: CustomerProjectState
@@ -90,7 +91,7 @@ export default function ProjectApprovalTab({
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 grid-cols-1 gap-4">
       <ProjectProgressStepper project={project} />
       {feedback && <p role="status" className="tbc-notice-ok">{feedback}</p>}
       {errorMsg && !activeAction && <p role="alert" className="tbc-notice-err">{errorMsg}</p>}
@@ -117,6 +118,7 @@ export default function ProjectApprovalTab({
                 const isBusy = busyMilestoneId === m.id
                 return (
                   <article className="tbc-row-divider" key={m.id}>
+                    {Number.isFinite(Number(project.id)) && Number(project.id) > 0 && <MilestoneHistory projectId={Number(project.id)} milestoneId={Number(m.id)} />}
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <h3 className="m-0 text-[14.5px] font-extrabold text-[#0f172a]">{m.title}</h3>

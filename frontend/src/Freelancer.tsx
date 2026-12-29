@@ -28,6 +28,9 @@ import {
 } from './lib/workspaceApi'
 import ProjectPdfModal from './components/workspace/ProjectPdfModal'
 import RepositoryPanel from './components/workspace/RepositoryPanel'
+import AgreementPanel from './components/workspace/AgreementPanel'
+import ApplicationsPanel from './components/workspace/ApplicationsPanel'
+import MilestoneHistory from './components/workspace/MilestoneHistory'
 import './customer/customer.css'
 import './Freelancer.css'
 
@@ -158,10 +161,10 @@ export default function Freelancer() {
     try {
       await joinProjectMut.mutateAsync(projectId)
       setSelectedProjectId(projectId)
-      setJoinSuccess(`Anda berhasil bergabung ke proyek "${projectName}".`)
+      setJoinSuccess(`Lamaran untuk proyek "${projectName}" terkirim. Tunggu pelanggan memilih freelancer.`)
       setSection('proyek')
     } catch (err) {
-      setJoinError(err instanceof Error ? err.message : 'Gagal mengambil proyek.')
+      setJoinError(err instanceof Error ? err.message : 'Gagal mengajukan lamaran.')
     } finally {
       setBusyJoinId(null)
     }
@@ -345,6 +348,7 @@ export default function Freelancer() {
         <main className="tbc-content">
           {section === 'proyek' && (
             <>
+              <ApplicationsPanel />
               {joinSuccess && <p role="status" className="tbc-notice-ok">{joinSuccess}</p>}
               {proofSuccess && <p role="status" className="tbc-notice-ok">{proofSuccess}</p>}
               {proofError && <p role="alert" className="fl-error-banner">{proofError}</p>}
@@ -467,6 +471,7 @@ export default function Freelancer() {
                               {m.client_feedback && (
                                 <small><strong>Catatan klien:</strong> {m.client_feedback}</small>
                               )}
+                              <MilestoneHistory projectId={activeProject.id} milestoneId={m.id} />
                               {canSubmit && (
                                 <form className="fl-inline-form" onSubmit={(e) => void handleSubmitProof(e, m.id)}>
                                   <input
@@ -505,6 +510,7 @@ export default function Freelancer() {
                       )}
                     </div>
 
+                    {account && <AgreementPanel projectId={activeProject.id} userId={account.id} milestones={activeProject.milestones} />}
                     <RepositoryPanel projectId={activeProject.id} editable />
                   </section>
                 </>
@@ -560,7 +566,7 @@ export default function Freelancer() {
                         disabled={busyJoinId === op.id}
                         onClick={() => void handleTakeProject(op.id, op.name)}
                       >
-                        {busyJoinId === op.id ? 'Mengambil...' : 'Tinjau & Ambil Proyek'}
+                        {busyJoinId === op.id ? 'Mengirim...' : 'Ajukan Lamaran'}
                       </button>
                     </article>
                   ))}

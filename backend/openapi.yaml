@@ -741,7 +741,7 @@
     },
     "/projects/{id}/members": {
       "post": {
-        "summary": "Tambahkan freelancer sebagai pemilik proyek",
+        "summary": "Undang freelancer untuk dipilih setelah menerima undangan",
         "parameters": [
           {
             "name": "id",
@@ -1653,6 +1653,412 @@
           },
           "504": {
             "description": "Gemini melebihi batas waktu"
+          }
+        }
+      }
+    },
+    "/applications": {
+      "get": {
+        "summary": "Daftar lamaran dan undangan freelancer",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/applications/{id}/accept": {
+      "post": {
+        "summary": "Terima undangan proyek",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/participants": {
+      "get": {
+        "summary": "Daftar pihak dalam proyek",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/applications": {
+      "get": {
+        "summary": "Daftar lamaran dan undangan untuk pemilik proyek",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/applications/{freelancer}/select": {
+      "post": {
+        "summary": "Pilih freelancer yang sudah melamar atau menerima undangan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "freelancer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/agreement-versions": {
+      "get": {
+        "summary": "Baca versi kesepakatan dan persetujuannya",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      },
+      "post": {
+        "summary": "Buat versi kesepakatan untuk persetujuan para pihak",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/agreement-versions/{agreement}/accept": {
+      "post": {
+        "summary": "Setujui versi kesepakatan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "agreement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/milestones/{milestoneId}/assignee": {
+      "put": {
+        "summary": "Tetapkan penanggung jawab milestone",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "milestoneId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "freelancer_id": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "freelancer_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/milestones/{milestoneId}/history": {
+      "get": {
+        "summary": "Baca riwayat bukti dan revisi milestone",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "milestoneId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/offers/history": {
+      "get": {
+        "summary": "Baca keputusan penawaran dan item lama",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
           }
         }
       }

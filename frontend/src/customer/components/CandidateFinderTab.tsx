@@ -84,7 +84,7 @@ export default function CandidateFinderTab({
       setFeedback(
         candidate.invited
           ? `Undangan untuk ${candidate.display_name} dibatalkan.`
-          : `${candidate.display_name} berhasil ditambahkan ke proyek${activeProjectTitle ? ` "${activeProjectTitle}"` : ''}.`,
+          : `Undangan untuk ${candidate.display_name} terkirim${activeProjectTitle ? ` pada proyek "${activeProjectTitle}"` : ''}.`,
       )
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Gagal memperbarui undangan freelancer.')
@@ -194,7 +194,7 @@ export default function CandidateFinderTab({
                             : 'tbc-status tbc-status-info'
                         }
                       >
-                        {candidate.invited ? 'Tergabung di proyek' : 'Profil aktif'}
+                        {candidate.invited ? 'Sudah diundang atau tergabung' : 'Profil aktif'}
                       </span>
                     </div>
                     <p className="m-0 text-[12.5px] text-[#475569]">{candidate.description}</p>
@@ -236,7 +236,7 @@ export default function CandidateFinderTab({
                       {isBusy
                         ? 'Memproses...'
                         : candidate.invited
-                          ? 'Batalkan undangan'
+                          ? 'Batalkan atau hapus'
                           : 'Undang ke proyek'}
                     </button>
                   </div>

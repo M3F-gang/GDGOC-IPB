@@ -455,6 +455,10 @@
   gap: 20px;
 }
 
+.tbc-content > * {
+  min-width: 0;
+}
+
 .tbc-surface {
   background: #ffffff;
   border: 1px solid #e2e8f0;

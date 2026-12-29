@@ -36,6 +36,7 @@ import {
   type FreelancerDirectoryItem,
 } from '../lib/workspaceApi'
 import ProjectPdfModal from '../components/workspace/ProjectPdfModal'
+import AgreementPanel from '../components/workspace/AgreementPanel'
 import {
   formatRupiah,
   INITIAL_WORKSPACE_STATE,
@@ -737,6 +738,8 @@ export default function CustomerPage() {
 
           {activeTab === 'proyek' && (
             activeProject ? (
+              <>
+              {activeApiProject && account && <AgreementPanel projectId={activeApiProject.id} userId={account.id} milestones={activeApiProject.milestones} />}
               <ProjectApprovalTab
                 key={activeProject.id}
                 project={activeProject}
@@ -746,6 +749,7 @@ export default function CustomerPage() {
                 onRequestRevision={handleRequestRevision}
                 onRaiseDispute={handleRaiseDispute}
               />
+              </>
             ) : (
               renderNoActiveProjectCard('Milestone & Persetujuan')
             )
