@@ -4,15 +4,15 @@ Platform perantara proyek *freelance* pengembangan website berbasis *AI Agent* d
 
 ## Fitur Utama
 
-- **Kesepakatan & Milestone:** Mencatat ruang lingkup, klausul, tenggat, batas revisi, dan pembagian nilai per milestone dengan riwayat persetujuan yang tidak ditimpa.
+- **Kesepakatan & Milestone:** Mencatat ruang lingkup, klausul, tenggat, batas revisi, dan pembagian nilai per milestone dengan riwayat persetujuan berversi yang tidak ditimpa.
 - **Upload Bukti via Supabase Storage:** Freelancer dapat mengunggah file/gambar bukti milestone (PNG, JPG, WebP, PDF hingga 10 MB) ke bucket `milestone-evidence` dengan validasi magic-byte.
-- **Sinkronisasi Transaksi Crypto (Testnet):** Verifikasi `tx_hash` on-chain melalui RPC Base Sepolia (`84532`) atau Polygon Amoy (`80002`) dengan proteksi anti-replay sebelum status milestone diubah menjadi didanai atau dilepas.
-- **Chat Proyek Dua Arah (*Live*):** Percakapan terintegrasi antara pelanggan dan *freelancer* (`/pelanggan` ↔ `/freelancer`) yang tersimpan di PostgreSQL (Supabase) dan tersinkronisasi otomatis, lengkap dengan deteksi kata ambigu.
+- **Sinkronisasi Transaksi & Smart Contract V2 (Testnet):** Verifikasi wallet & `tx_hash` on-chain melalui RPC Base Sepolia (`84532`) / Polygon Amoy (`80002`) dengan proteksi anti-replay serta kontrak escrow `contracts/TrustBridgeEscrowV2.sol`.
+- **Chat Proyek Dua Arah (*Live*):** Percakapan terintegrasi antara pelanggan dan *freelancer* (`/pelanggan` ↔ `/freelancer`) yang tersimpan di PostgreSQL dan tersinkronisasi otomatis (plus sinyal Supabase Realtime opsional), lengkap dengan deteksi kata ambigu.
 - **Penawaran Tambahan Transparan:** Pelanggan dapat meninjau, memilih sebagian fitur tambahan, menolak, atau mempratinjau dokumen penawaran sebelum nilai proyek berubah.
 - **Halaman Pengamat Klien:** Ringkasan progres dalam bahasa awam yang hanya menjawab berdasarkan catatan resmi proyek.
 - **Pencarian Kandidat & Buat Proyek:** Pencocokan kebutuhan proyek dengan profil kandidat beserta alasan kecocokannya, serta penyusunan draf proyek baru sebelum kesepakatan dimulai.
-- **Admin Control Tower (`/admin`):** Ringkasan pemantauan sengketa, audit otorisasi, dan observabilitas agen.
-- **Autentikasi & Otorisasi Berbasis Sesi:** Login/registrasi dengan cookie `HttpOnly` (`tb_session`) dan validasi keanggotaan proyek pada endpoint backend.
+- **Admin Control Tower (`/admin`):** Pemantauan sengketa, ringkasan bukti, audit otorisasi, dan log observabilitas eksekusi AI (`RunLog`).
+- **Autentikasi & Otorisasi Berbasis Sesi:** Login/registrasi dengan cookie `HttpOnly` (`tb_session`), dukungan Login Google untuk pelanggan, dan validasi keanggotaan proyek pada endpoint backend.
 - **Worker Antrean & Dokumen PDF:** Antrean analisis berbasis PostgreSQL (`FOR UPDATE SKIP LOCKED`) dengan *Server-Sent Events* (SSE) serta pembuatan PDF proyek.
 
 ## Tech Stack
@@ -22,7 +22,7 @@ Platform perantara proyek *freelance* pengembangan website berbasis *AI Agent* d
 | **Frontend** | React 19, TypeScript, Vite 8, Tailwind CSS v4, TanStack React Query, React Router, GSAP, Lucide React |
 | **Backend** | Go (`go1.27.5`), Gin, `pgx/v5/stdlib`, `slog`, Goose (migrasi), sqlc, Maroto v2 (PDF) |
 | **Database & Storage** | PostgreSQL (Supabase) + Supabase Storage (`milestone-evidence`) |
-| **Blockchain RPC** | Base Sepolia (`84532`) & Polygon Amoy (`80002`) JSON-RPC (`eth_getTransactionReceipt`) |
+| **Smart Contracts & RPC** | Solidity (`contracts/TrustBridgeEscrowV2.sol`), Base Sepolia (`84532`) & Polygon Amoy (`80002`) JSON-RPC |
 | **API Spec** | OpenAPI (`/openapi.yaml`) |
 
 ## Prasyarat Sistem
@@ -68,13 +68,14 @@ POLYGON_AMOY_RPC_URL=https://rpc-amoy.polygon.technology
    Buat project Supabase (atau database PostgreSQL lokal) dan salin URI koneksinya. Jika memakai fitur upload bukti, buat bucket publik bernama `milestone-evidence` di Supabase Storage (limit 10 MB; tipe `image/png`, `image/jpeg`, `image/webp`, `application/pdf`).
 
 3. **Konfigurasi dan jalankan Backend (Terminal 1)**
-   Salin `backend/.env.example` ke `backend/.env` dan isi `DATABASE_URL` (serta `SUPABASE_*` jika memakai upload bukti). Migrasi Goose (`001`–`017`) berjalan otomatis saat API dimulai.
+   Salin `backend/.env.example` ke `backend/.env` dan isi `DATABASE_URL` (serta `SUPABASE_*` jika memakai upload bukti). Migrasi Goose (`001`–`024`) berjalan otomatis saat API dimulai.
    ```powershell
    ./backend/start-api.ps1
    ```
    *(Di Linux/macOS: `cd backend && go run .` dengan environment variable sudah diekspor.)*
 
 4. **Install dan jalankan Frontend (Terminal 2)**
+   *(Opsional: salin `frontend/.env.example` ke `frontend/.env` untuk mengisi alamat kontrak Base Sepolia dan `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` publishable key.)*
    ```powershell
    npm.cmd --prefix frontend ci
    npm.cmd --prefix frontend run dev -- --host 127.0.0.1
