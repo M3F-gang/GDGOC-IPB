@@ -30,9 +30,9 @@ func TestOfferPermissionsAndFlow(t *testing.T) {
 	mock.ExpectQuery("SELECT offer_version, offer_status, agreement_version FROM projects").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"offer_version", "offer_status", "agreement_version"}).
 			AddRow(1, "Belum ada penawaran", "v1.0"))
-	mock.ExpectExec("INSERT INTO project_offer_items").
+	mock.ExpectQuery("INSERT INTO project_offer_items").
 		WithArgs(int64(3), "Dashboard Admin", "Klausul 2", "Diluar lingkup awal", uint32(500000), int64(7)).
-		WillReturnResult(sqlmock.NewResult(11, 1))
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(11))
 	mock.ExpectExec("UPDATE projects SET offer_version").WithArgs(uint32(1), int64(3)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO project_events").

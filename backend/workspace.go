@@ -144,7 +144,7 @@ func (a api) listFreelancers(c *gin.Context) {
 		var memberCheck int64
 		err = a.pool.QueryRowContext(
 			ctx,
-			`SELECT project_id FROM members WHERE project_id = ? AND user_id = ?`,
+			`SELECT project_id FROM members WHERE project_id = $1 AND user_id = $2`,
 			projID,
 			user(c).ID,
 		).Scan(&memberCheck)
@@ -157,7 +157,7 @@ func (a api) listFreelancers(c *gin.Context) {
 		}
 		mRows, err := a.pool.QueryContext(
 			ctx,
-			`SELECT m.user_id FROM members m JOIN users u ON u.id = m.user_id WHERE m.project_id = ? AND u.role = 'Freelancer'`,
+			`SELECT m.user_id FROM members m JOIN users u ON u.id = m.user_id WHERE m.project_id = $1 AND u.role = 'Freelancer'`,
 			projID,
 		)
 		if failed(c, err) {
@@ -229,7 +229,7 @@ func (a api) listWorkspaceProjects(c *gin.Context) {
 		        p.approved_addon_value, p.offer_version, p.offer_status, p.created_at
 		 FROM projects p
 		 JOIN members m ON m.project_id = p.id
-		 WHERE m.user_id = ?
+		 WHERE m.user_id = $1
 		 ORDER BY p.id DESC`,
 		user(c).ID,
 	)
@@ -276,7 +276,7 @@ func (a api) getWorkspaceProjectDetail(c *gin.Context) {
 		        revision_quota, revisions_used, agreement_version,
 		        approved_addon_value, offer_version, offer_status, created_at
 		 FROM projects
-		 WHERE id = ?`,
+		 WHERE id = $1`,
 		base.ID,
 	).Scan(
 		&p.ID, &p.Name, &p.Category, &p.Scope, &p.Budget, &p.Deadline,
@@ -303,7 +303,7 @@ func (a api) hydrateWorkspaceProject(ctx context.Context, p *workspaceProject) e
 		 FROM members m
 		 JOIN users u ON u.id = m.user_id
 		 LEFT JOIN freelancer_profiles f ON f.user_id = u.id
-		 WHERE m.project_id = ?
+		 WHERE m.project_id = $1
 		 ORDER BY u.id ASC`,
 		p.ID,
 	)
@@ -343,7 +343,7 @@ func (a api) hydrateWorkspaceProject(ctx context.Context, p *workspaceProject) e
 
 	cRows, err := a.pool.QueryContext(
 		ctx,
-		`SELECT id, code, title, detail FROM project_clauses WHERE project_id = ? ORDER BY id ASC`,
+		`SELECT id, code, title, detail FROM project_clauses WHERE project_id = $1 ORDER BY id ASC`,
 		p.ID,
 	)
 	if err != nil {
@@ -366,7 +366,7 @@ func (a api) hydrateWorkspaceProject(ctx context.Context, p *workspaceProject) e
 		`SELECT id, title, deliverable, criteria, amount, due_date, status,
 		        evidence_url, evidence_note, client_feedback
 		 FROM project_milestones
-		 WHERE project_id = ?
+		 WHERE project_id = $1
 		 ORDER BY id ASC`,
 		p.ID,
 	)
@@ -392,7 +392,7 @@ func (a api) hydrateWorkspaceProject(ctx context.Context, p *workspaceProject) e
 		ctx,
 		`SELECT id, version, actor, action, created_at
 		 FROM project_events
-		 WHERE project_id = ?
+		 WHERE project_id = $1
 		 ORDER BY id DESC
 		 LIMIT 100`,
 		p.ID,
@@ -416,7 +416,7 @@ func (a api) hydrateWorkspaceProject(ctx context.Context, p *workspaceProject) e
 		ctx,
 		`SELECT id, label, clause_ref, reason, price, selected
 		 FROM project_offer_items
-		 WHERE project_id = ?
+		 WHERE project_id = $1
 		 ORDER BY id ASC`,
 		p.ID,
 	)
@@ -495,7 +495,7 @@ func (a api) joinOpenProject(c *gin.Context) {
 	defer tx.Rollback()
 
 	var version string
-	err = tx.QueryRowContext(ctx, `SELECT agreement_version FROM projects WHERE id = ? FOR UPDATE`, projID).Scan(&version)
+	err = tx.QueryRowContext(ctx, `SELECT agreement_version FROM projects WHERE id = $1 FOR UPDATE`, projID).Scan(&version)
 	if failed(c, err) {
 		return
 	}
@@ -505,7 +505,7 @@ func (a api) joinOpenProject(c *gin.Context) {
 		ctx,
 		`SELECT m.user_id FROM members m
 		 JOIN users u ON u.id = m.user_id
-		 WHERE m.project_id = ? AND u.role = 'Freelancer'
+		 WHERE m.project_id = $1 AND u.role = 'Freelancer'
 		 LIMIT 1`,
 		projID,
 	).Scan(&existingFreelancer)
@@ -518,12 +518,12 @@ func (a api) joinOpenProject(c *gin.Context) {
 		return
 	}
 
-	if _, err = tx.ExecContext(ctx, `INSERT INTO members (project_id, user_id) VALUES (?, ?)`, projID, u.ID); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO members (project_id, user_id) VALUES ($1, $2)`, projID, u.ID); failed(c, err) {
 		return
 	}
 	if _, err = tx.ExecContext(
 		ctx,
-		`INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Freelancer', ?)`,
+		`INSERT INTO project_events (project_id, version, actor, action) VALUES ($1, $2, 'Freelancer', $3)`,
 		projID,
 		version,
 		fmt.Sprintf("%s mengambil proyek melalui Cari Proyek.", u.Name),
@@ -552,7 +552,7 @@ func (a api) removeMember(c *gin.Context) {
 		ctx,
 		`DELETE m FROM members m
 		 JOIN users u ON u.id = m.user_id
-		 WHERE m.project_id = ? AND m.user_id = ? AND u.role = 'Freelancer'`,
+		 WHERE m.project_id = $1 AND m.user_id = $2 AND u.role = 'Freelancer'`,
 		p.ID,
 		targetID,
 	)
@@ -581,7 +581,7 @@ func (a api) loadMilestoneForUpdate(c *gin.Context, tx *sql.Tx) (int64, string, 
 		`SELECT m.title, m.status, m.amount, p.agreement_version
 		 FROM project_milestones m
 		 JOIN projects p ON p.id = m.project_id
-		 WHERE m.id = ? AND m.project_id = ?
+		 WHERE m.id = $1 AND m.project_id = $2
 		 FOR UPDATE`,
 		msID,
 		p.ID,
@@ -608,11 +608,11 @@ func (a api) fundMilestone(c *gin.Context) {
 		fail(c, 409, "Milestone tidak dalam status menunggu pendanaan.")
 		return
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE project_milestones SET status = 'Didanai (simulasi)' WHERE id = ? AND project_id = ?`, msID, project(c).ID); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `UPDATE project_milestones SET status = 'Didanai (simulasi)' WHERE id = $1 AND project_id = $2`, msID, project(c).ID); failed(c, err) {
 		return
 	}
 	action := fmt.Sprintf("Pendanaan simulasi %s dicatat untuk %s.", formatRupiahSimple(amount), title)
-	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Klien', ?)`, project(c).ID, version, action); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES ($1, $2, 'Klien', $3)`, project(c).ID, version, action); failed(c, err) {
 		return
 	}
 	if failed(c, tx.Commit()) {
@@ -656,13 +656,13 @@ func (a api) submitMilestoneProof(c *gin.Context) {
 	}
 	if _, err = tx.ExecContext(
 		ctx,
-		`UPDATE project_milestones SET status = 'Menunggu tinjauan', evidence_url = ?, evidence_note = ? WHERE id = ? AND project_id = ?`,
+		`UPDATE project_milestones SET status = 'Menunggu tinjauan', evidence_url = $1, evidence_note = $2 WHERE id = $3 AND project_id = $4`,
 		evidenceURL, evidenceNote, msID, project(c).ID,
 	); failed(c, err) {
 		return
 	}
 	action := fmt.Sprintf("Mengirim bukti hasil untuk %s.", title)
-	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Freelancer', ?)`, project(c).ID, version, action); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES ($1, $2, 'Freelancer', $3)`, project(c).ID, version, action); failed(c, err) {
 		return
 	}
 	if failed(c, tx.Commit()) {
@@ -687,11 +687,11 @@ func (a api) approveMilestone(c *gin.Context) {
 		fail(c, 409, "Milestone belum siap disetujui.")
 		return
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE project_milestones SET status = 'Disetujui' WHERE id = ? AND project_id = ?`, msID, project(c).ID); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `UPDATE project_milestones SET status = 'Disetujui' WHERE id = $1 AND project_id = $2`, msID, project(c).ID); failed(c, err) {
 		return
 	}
 	action := fmt.Sprintf("Menyetujui bukti hasil dan melepas dana simulasi %s untuk %s.", formatRupiahSimple(amount), title)
-	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Klien', ?)`, project(c).ID, version, action); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES ($1, $2, 'Klien', $3)`, project(c).ID, version, action); failed(c, err) {
 		return
 	}
 	if failed(c, tx.Commit()) {
@@ -729,20 +729,20 @@ func (a api) requestMilestoneRevision(c *gin.Context) {
 	}
 	if _, err = tx.ExecContext(
 		ctx,
-		`UPDATE project_milestones SET status = 'Perlu revisi', client_feedback = ? WHERE id = ? AND project_id = ?`,
+		`UPDATE project_milestones SET status = 'Perlu revisi', client_feedback = $1 WHERE id = $2 AND project_id = $3`,
 		note, msID, project(c).ID,
 	); failed(c, err) {
 		return
 	}
 	if _, err = tx.ExecContext(
 		ctx,
-		`UPDATE projects SET revisions_used = LEAST(revision_quota, revisions_used + 1) WHERE id = ?`,
+		`UPDATE projects SET revisions_used = LEAST(revision_quota, revisions_used + 1) WHERE id = $1`,
 		project(c).ID,
 	); failed(c, err) {
 		return
 	}
 	action := fmt.Sprintf("Meminta revisi pada %s: %s", title, note)
-	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Klien', ?)`, project(c).ID, version, action); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES ($1, $2, 'Klien', $3)`, project(c).ID, version, action); failed(c, err) {
 		return
 	}
 	if failed(c, tx.Commit()) {
@@ -780,13 +780,13 @@ func (a api) disputeMilestone(c *gin.Context) {
 	}
 	if _, err = tx.ExecContext(
 		ctx,
-		`UPDATE project_milestones SET status = 'Sengketa terbuka', client_feedback = ? WHERE id = ? AND project_id = ?`,
+		`UPDATE project_milestones SET status = 'Sengketa terbuka', client_feedback = $1 WHERE id = $2 AND project_id = $3`,
 		reason, msID, project(c).ID,
 	); failed(c, err) {
 		return
 	}
 	action := fmt.Sprintf("Mengajukan perbedaan pendapat pada %s: %s", title, reason)
-	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Klien', ?)`, project(c).ID, version, action); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events (project_id, version, actor, action) VALUES ($1, $2, 'Klien', $3)`, project(c).ID, version, action); failed(c, err) {
 		return
 	}
 	if failed(c, tx.Commit()) {

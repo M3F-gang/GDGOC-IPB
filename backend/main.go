@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
 	"trustbridge/db"
@@ -38,11 +39,14 @@ func main() {
 func run() error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	url := os.Getenv("MYSQL_DSN")
+	url := os.Getenv("DATABASE_URL")
 	if url == "" {
-		return errors.New("MYSQL_DSN required")
+		url = os.Getenv("SUPABASE_DB_URL")
 	}
-	pool, err := sql.Open("mysql", url)
+	if url == "" {
+		return errors.New("DATABASE_URL required")
+	}
+	pool, err := sql.Open("pgx", url)
 	if err != nil {
 		return err
 	}
@@ -51,7 +55,7 @@ func run() error {
 	pool.SetMaxIdleConns(4)
 	pool.SetConnMaxLifetime(3 * time.Minute)
 	goose.SetBaseFS(files)
-	if err = goose.SetDialect("mysql"); err != nil {
+	if err = goose.SetDialect("postgres"); err != nil {
 		return err
 	}
 	if err = goose.UpContext(ctx, pool, "migrations"); err != nil {
@@ -125,7 +129,9 @@ func (a api) handler() http.Handler {
 	project.DELETE("/milestones/:milestoneId", customer, a.deleteMilestone)
 	project.POST("/milestones/:milestoneId/fund", customer, a.fundMilestone)
 	project.POST("/milestones/:milestoneId/proof", freelancerOnly, a.submitMilestoneProof)
+	project.POST("/milestones/:milestoneId/proof/upload", freelancerOnly, a.uploadMilestoneProof)
 	project.POST("/milestones/:milestoneId/approve", customer, a.approveMilestone)
+	project.POST("/milestones/:milestoneId/crypto/verify", customer, a.verifyMilestoneTx)
 	project.POST("/milestones/:milestoneId/revision", customer, a.requestMilestoneRevision)
 	project.POST("/milestones/:milestoneId/dispute", customer, a.disputeMilestone)
 	project.POST("/offers", freelancerOnly, a.createOfferItem)

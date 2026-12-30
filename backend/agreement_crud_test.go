@@ -40,7 +40,7 @@ func TestUpdateAgreementAndPermissions(t *testing.T) {
 	mock.ExpectQuery("name: ProjectFor").WithArgs(int64(3), int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
 	mock.ExpectBegin()
-	mock.ExpectQuery("FROM projects WHERE id = \\? FOR UPDATE").WithArgs(int64(3)).
+	mock.ExpectQuery("FROM projects WHERE id = \\$1 FOR UPDATE").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"category", "scope", "budget", "deadline", "revision_quota", "revisions_used", "agreement_version",
 		}).AddRow("Company Profile", "5 halaman", 2000000, "14 Hari", 2, 1, "v1.0"))
@@ -83,9 +83,9 @@ func TestMilestoneCRUD(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT agreement_version FROM projects").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"agreement_version"}).AddRow("v1.0"))
-	mock.ExpectExec("INSERT INTO project_milestones").
+	mock.ExpectQuery("INSERT INTO project_milestones").
 		WithArgs(int64(3), "Desain UI", "Figma 5 halaman", "Responsif", uint32(1000000), "7 Hari").
-		WillReturnResult(sqlmock.NewResult(15, 1))
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(15))
 	mock.ExpectExec("INSERT INTO project_events").
 		WithArgs(int64(3), "v1.0", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(1, 1))

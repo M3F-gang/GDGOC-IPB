@@ -11,7 +11,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/gin-gonic/gin"
-	"github.com/go-sql-driver/mysql"
+	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
 
 	"trustbridge/db"
@@ -191,12 +191,12 @@ func TestRegister(t *testing.T) {
 			var stored *sessionDigest
 			if tc.status != 400 {
 				mock.ExpectBegin()
-				insert := mock.ExpectExec("INSERT INTO users").WithArgs("QA", "qa@example.com", sqlmock.AnyArg(), tc.role)
+				insert := mock.ExpectQuery("INSERT INTO users").WithArgs("QA", "qa@example.com", sqlmock.AnyArg(), tc.role)
 				if tc.status == 409 {
-					insert.WillReturnError(&mysql.MySQLError{Number: 1062})
+					insert.WillReturnError(&pgconn.PgError{Code: "23505"})
 					mock.ExpectRollback()
 				} else {
-					insert.WillReturnResult(sqlmock.NewResult(7, 1))
+					insert.WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(7))
 					stored = expectSession(mock, "")
 				}
 			}

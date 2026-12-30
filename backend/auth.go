@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"github.com/gin-gonic/gin"
-	"github.com/go-sql-driver/mysql"
+	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
 	"log/slog"
 	"net/http"
@@ -163,6 +163,6 @@ func admin(c *gin.Context) {
 }
 
 func duplicate(err error) bool {
-	var e *mysql.MySQLError
-	return errors.As(err, &e) && e.Number == 1062
+	var e *pgconn.PgError
+	return errors.As(err, &e) && e.Code == "23505"
 }

@@ -54,7 +54,7 @@ func (a api) updateAgreement(c *gin.Context) {
 	err = tx.QueryRowContext(
 		ctx,
 		`SELECT category, scope, budget, deadline, revision_quota, revisions_used, agreement_version
-		 FROM projects WHERE id = ? FOR UPDATE`,
+		 FROM projects WHERE id = $1 FOR UPDATE`,
 		project(c).ID,
 	).Scan(&category, &scope, &budget, &deadline, &revisionQuota, &revisionsUsed, &version)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -129,8 +129,8 @@ func (a api) updateAgreement(c *gin.Context) {
 	if _, err = tx.ExecContext(
 		ctx,
 		`UPDATE projects
-		 SET category = ?, scope = ?, budget = ?, deadline = ?, revision_quota = ?, agreement_version = ?
-		 WHERE id = ?`,
+		 SET category = $1, scope = $2, budget = $3, deadline = $4, revision_quota = $5, agreement_version = $6
+		 WHERE id = $7`,
 		category, scope, budget, deadline, revisionQuota, nextVersion, project(c).ID,
 	); failed(c, err) {
 		return
@@ -139,7 +139,7 @@ func (a api) updateAgreement(c *gin.Context) {
 	action := fmt.Sprintf("Memperbarui kesepakatan (%s) ke %s.", strings.Join(changes, ", "), nextVersion)
 	if _, err = tx.ExecContext(
 		ctx,
-		`INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Klien', ?)`,
+		`INSERT INTO project_events (project_id, version, actor, action) VALUES ($1, $2, 'Klien', $3)`,
 		project(c).ID, nextVersion, action,
 	); failed(c, err) {
 		return
@@ -203,29 +203,26 @@ func (a api) createMilestone(c *gin.Context) {
 	var version string
 	if err = tx.QueryRowContext(
 		ctx,
-		`SELECT agreement_version FROM projects WHERE id = ? FOR UPDATE`,
+		`SELECT agreement_version FROM projects WHERE id = $1 FOR UPDATE`,
 		project(c).ID,
 	).Scan(&version); failed(c, err) {
 		return
 	}
 
-	res, err := tx.ExecContext(
+	var msID int64
+	err = tx.QueryRowContext(
 		ctx,
 		`INSERT INTO project_milestones (project_id, title, deliverable, criteria, amount, due_date, status)
-		 VALUES (?, ?, ?, ?, ?, ?, 'Menunggu pendanaan')`,
+		 VALUES ($1, $2, $3, $4, $5, $6, 'Menunggu pendanaan') RETURNING id`,
 		project(c).ID, title, deliverable, criteria, in.Amount, dueDate,
-	)
-	if failed(c, err) {
-		return
-	}
-	msID, err := res.LastInsertId()
+	).Scan(&msID)
 	if failed(c, err) {
 		return
 	}
 	action := fmt.Sprintf("Menambahkan milestone %s (%s).", title, formatRupiahSimple(in.Amount))
 	if _, err = tx.ExecContext(
 		ctx,
-		`INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Klien', ?)`,
+		`INSERT INTO project_events (project_id, version, actor, action) VALUES ($1, $2, 'Klien', $3)`,
 		project(c).ID, version, action,
 	); failed(c, err) {
 		return
@@ -281,7 +278,7 @@ func (a api) updateMilestone(c *gin.Context) {
 		`SELECT m.id, m.title, m.deliverable, m.criteria, m.amount, m.due_date, m.status, p.agreement_version
 		 FROM project_milestones m
 		 JOIN projects p ON p.id = m.project_id
-		 WHERE m.id = ? AND m.project_id = ? FOR UPDATE`,
+		 WHERE m.id = $1 AND m.project_id = $2 FOR UPDATE`,
 		msID, project(c).ID,
 	).Scan(&cur.ID, &cur.Title, &cur.Deliverable, &cur.Criteria, &cur.Amount, &cur.DueDate, &cur.Status, &version)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -339,8 +336,8 @@ func (a api) updateMilestone(c *gin.Context) {
 	if _, err = tx.ExecContext(
 		ctx,
 		`UPDATE project_milestones
-		 SET title = ?, deliverable = ?, criteria = ?, amount = ?, due_date = ?
-		 WHERE id = ? AND project_id = ?`,
+		 SET title = $1, deliverable = $2, criteria = $3, amount = $4, due_date = $5
+		 WHERE id = $6 AND project_id = $7`,
 		cur.Title, cur.Deliverable, cur.Criteria, cur.Amount, cur.DueDate, msID, project(c).ID,
 	); failed(c, err) {
 		return
@@ -348,7 +345,7 @@ func (a api) updateMilestone(c *gin.Context) {
 	action := fmt.Sprintf("Memperbarui milestone %s (%s).", cur.Title, formatRupiahSimple(cur.Amount))
 	if _, err = tx.ExecContext(
 		ctx,
-		`INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Klien', ?)`,
+		`INSERT INTO project_events (project_id, version, actor, action) VALUES ($1, $2, 'Klien', $3)`,
 		project(c).ID, version, action,
 	); failed(c, err) {
 		return
@@ -378,7 +375,7 @@ func (a api) deleteMilestone(c *gin.Context) {
 	}
 	if _, err = tx.ExecContext(
 		ctx,
-		`DELETE FROM project_milestones WHERE id = ? AND project_id = ?`,
+		`DELETE FROM project_milestones WHERE id = $1 AND project_id = $2`,
 		msID, project(c).ID,
 	); failed(c, err) {
 		return
@@ -386,7 +383,7 @@ func (a api) deleteMilestone(c *gin.Context) {
 	action := fmt.Sprintf("Menghapus milestone %s.", title)
 	if _, err = tx.ExecContext(
 		ctx,
-		`INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Klien', ?)`,
+		`INSERT INTO project_events (project_id, version, actor, action) VALUES ($1, $2, 'Klien', $3)`,
 		project(c).ID, version, action,
 	); failed(c, err) {
 		return

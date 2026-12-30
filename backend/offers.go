@@ -65,7 +65,7 @@ func (a api) createOfferItem(c *gin.Context) {
 	var offerStatus, agreementVersion string
 	err = tx.QueryRowContext(
 		ctx,
-		`SELECT offer_version, offer_status, agreement_version FROM projects WHERE id = ? FOR UPDATE`,
+		`SELECT offer_version, offer_status, agreement_version FROM projects WHERE id = $1 FOR UPDATE`,
 		p.ID,
 	).Scan(&offerVersion, &offerStatus, &agreementVersion)
 	if failed(c, err) {
@@ -77,23 +77,20 @@ func (a api) createOfferItem(c *gin.Context) {
 		nextVersion = offerVersion + 1
 	}
 
-	res, err := tx.ExecContext(
+	var id int64
+	err = tx.QueryRowContext(
 		ctx,
 		`INSERT INTO project_offer_items (project_id, label, clause_ref, reason, price, selected, created_by)
-		 VALUES (?, ?, ?, ?, ?, 1, ?)`,
+		 VALUES ($1, $2, $3, $4, $5, TRUE, $6) RETURNING id`,
 		p.ID, label, clauseRef, reason, in.Price, u.ID,
-	)
-	if failed(c, err) {
-		return
-	}
-	id, err := res.LastInsertId()
+	).Scan(&id)
 	if failed(c, err) {
 		return
 	}
 
 	if _, err = tx.ExecContext(
 		ctx,
-		`UPDATE projects SET offer_version = ?, offer_status = 'Menunggu persetujuan Anda' WHERE id = ?`,
+		`UPDATE projects SET offer_version = $1, offer_status = 'Menunggu persetujuan Anda' WHERE id = $2`,
 		nextVersion, p.ID,
 	); failed(c, err) {
 		return
@@ -102,7 +99,7 @@ func (a api) createOfferItem(c *gin.Context) {
 	action := fmt.Sprintf("Mengajukan fitur tambahan \"%s\" (%s).", label, formatRupiahSimple(in.Price))
 	if _, err = tx.ExecContext(
 		ctx,
-		`INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Freelancer', ?)`,
+		`INSERT INTO project_events (project_id, version, actor, action) VALUES ($1, $2, 'Freelancer', $3)`,
 		p.ID, agreementVersion, action,
 	); failed(c, err) {
 		return
@@ -137,7 +134,7 @@ func (a api) deleteOfferItem(c *gin.Context) {
 	defer tx.Rollback()
 
 	var offerStatus string
-	if err = tx.QueryRowContext(ctx, `SELECT offer_status FROM projects WHERE id = ? FOR UPDATE`, p.ID).Scan(&offerStatus); failed(c, err) {
+	if err = tx.QueryRowContext(ctx, `SELECT offer_status FROM projects WHERE id = $1 FOR UPDATE`, p.ID).Scan(&offerStatus); failed(c, err) {
 		return
 	}
 	if offerStatus != "Menunggu persetujuan Anda" && offerStatus != "Belum ada penawaran" {
@@ -145,7 +142,7 @@ func (a api) deleteOfferItem(c *gin.Context) {
 		return
 	}
 
-	res, err := tx.ExecContext(ctx, `DELETE FROM project_offer_items WHERE id = ? AND project_id = ?`, itemID, p.ID)
+	res, err := tx.ExecContext(ctx, `DELETE FROM project_offer_items WHERE id = $1 AND project_id = $2`, itemID, p.ID)
 	if failed(c, err) {
 		return
 	}
@@ -156,11 +153,11 @@ func (a api) deleteOfferItem(c *gin.Context) {
 	}
 
 	var remaining int
-	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM project_offer_items WHERE project_id = ?`, p.ID).Scan(&remaining); failed(c, err) {
+	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM project_offer_items WHERE project_id = $1`, p.ID).Scan(&remaining); failed(c, err) {
 		return
 	}
 	if remaining == 0 {
-		if _, err = tx.ExecContext(ctx, `UPDATE projects SET offer_status = 'Belum ada penawaran' WHERE id = ?`, p.ID); failed(c, err) {
+		if _, err = tx.ExecContext(ctx, `UPDATE projects SET offer_status = 'Belum ada penawaran' WHERE id = $1`, p.ID); failed(c, err) {
 			return
 		}
 	}
@@ -193,7 +190,7 @@ func (a api) toggleOfferSelection(c *gin.Context) {
 	defer tx.Rollback()
 
 	var offerStatus string
-	if err = tx.QueryRowContext(ctx, `SELECT offer_status FROM projects WHERE id = ? FOR UPDATE`, p.ID).Scan(&offerStatus); failed(c, err) {
+	if err = tx.QueryRowContext(ctx, `SELECT offer_status FROM projects WHERE id = $1 FOR UPDATE`, p.ID).Scan(&offerStatus); failed(c, err) {
 		return
 	}
 	if offerStatus != "Menunggu persetujuan Anda" {
@@ -207,7 +204,7 @@ func (a api) toggleOfferSelection(c *gin.Context) {
 	}
 	res, err := tx.ExecContext(
 		ctx,
-		`UPDATE project_offer_items SET selected = ? WHERE id = ? AND project_id = ?`,
+		`UPDATE project_offer_items SET selected = $1 WHERE id = $2 AND project_id = $3`,
 		sel, itemID, p.ID,
 	)
 	if failed(c, err) {
@@ -238,7 +235,7 @@ func (a api) approveOffer(c *gin.Context) {
 	var offerStatus, deadline string
 	err = tx.QueryRowContext(
 		ctx,
-		`SELECT offer_version, offer_status, approved_addon_value, deadline FROM projects WHERE id = ? FOR UPDATE`,
+		`SELECT offer_version, offer_status, approved_addon_value, deadline FROM projects WHERE id = $1 FOR UPDATE`,
 		p.ID,
 	).Scan(&offerVersion, &offerStatus, &prevApproved, &deadline)
 	if failed(c, err) {
@@ -251,7 +248,7 @@ func (a api) approveOffer(c *gin.Context) {
 
 	rows, err := tx.QueryContext(
 		ctx,
-		`SELECT label, price, selected FROM project_offer_items WHERE project_id = ? ORDER BY id ASC`,
+		`SELECT label, price, selected FROM project_offer_items WHERE project_id = $1 ORDER BY id ASC`,
 		p.ID,
 	)
 	if failed(c, err) {
@@ -295,8 +292,8 @@ func (a api) approveOffer(c *gin.Context) {
 	if _, err = tx.ExecContext(
 		ctx,
 		`UPDATE projects
-		 SET offer_version = ?, offer_status = ?, approved_addon_value = ?, agreement_version = ?
-		 WHERE id = ?`,
+		 SET offer_version = $1, offer_status = $2, approved_addon_value = $3, agreement_version = $4
+		 WHERE id = $5`,
 		nextOfferVersion, nextStatus, selectedTotal, nextAgreement, p.ID,
 	); failed(c, err) {
 		return
@@ -311,7 +308,7 @@ func (a api) approveOffer(c *gin.Context) {
 		if _, err = tx.ExecContext(
 			ctx,
 			`INSERT INTO project_milestones (project_id, title, deliverable, criteria, amount, due_date, status)
-			 VALUES (?, ?, ?, 'Sesuai rincian penawaran tambahan yang disetujui.', ?, ?, 'Menunggu pendanaan')`,
+			 VALUES ($1, $2, $3, 'Sesuai rincian penawaran tambahan yang disetujui.', $4, $5, 'Menunggu pendanaan')`,
 			p.ID, fmt.Sprintf("Pekerjaan Tambahan (%s)", nextAgreement), deliverable, delta, deadline,
 		); failed(c, err) {
 			return
@@ -328,7 +325,7 @@ func (a api) approveOffer(c *gin.Context) {
 	}
 	if _, err = tx.ExecContext(
 		ctx,
-		`INSERT INTO project_events (project_id, version, actor, action) VALUES (?, ?, 'Klien', ?)`,
+		`INSERT INTO project_events (project_id, version, actor, action) VALUES ($1, $2, 'Klien', $3)`,
 		p.ID, nextAgreement, action,
 	); failed(c, err) {
 		return
@@ -358,7 +355,7 @@ func (a api) rejectOffer(c *gin.Context) {
 	var offerStatus, agreementVersion string
 	if err = tx.QueryRowContext(
 		ctx,
-		`SELECT offer_status, agreement_version FROM projects WHERE id = ? FOR UPDATE`,
+		`SELECT offer_status, agreement_version FROM projects WHERE id = $1 FOR UPDATE`,
 		p.ID,
 	).Scan(&offerStatus, &agreementVersion); failed(c, err) {
 		return
@@ -368,13 +365,13 @@ func (a api) rejectOffer(c *gin.Context) {
 		return
 	}
 
-	if _, err = tx.ExecContext(ctx, `UPDATE projects SET offer_status = 'Ditolak' WHERE id = ?`, p.ID); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `UPDATE projects SET offer_status = 'Ditolak' WHERE id = $1`, p.ID); failed(c, err) {
 		return
 	}
 	if _, err = tx.ExecContext(
 		ctx,
 		`INSERT INTO project_events (project_id, version, actor, action)
-		 VALUES (?, ?, 'Klien', 'Menolak draf penawaran tambahan. Nilai proyek tetap sesuai kesepakatan sebelumnya.')`,
+		 VALUES ($1, $2, 'Klien', 'Menolak draf penawaran tambahan. Nilai proyek tetap sesuai kesepakatan sebelumnya.')`,
 		p.ID, agreementVersion,
 	); failed(c, err) {
 		return
