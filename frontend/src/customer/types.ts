@@ -37,6 +37,10 @@ export type Milestone = {
   evidenceUrl: string
   evidenceNote: string
   clientFeedback: string
+  txHash?: string
+  walletAddress?: string
+  chainId?: number
+  txVerifiedAt?: string | null
 }
 
 export type ApprovalEvent = {
@@ -121,6 +125,8 @@ export type CustomerProjectState = {
   id: string
   title: string
   freelancerLabel: string
+  freelancerWallet?: string
+  clientWallet?: string
   agreementVersion: string
   baseValue: number
   approvedAddonValue: number

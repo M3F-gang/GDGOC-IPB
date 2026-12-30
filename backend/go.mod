@@ -8,6 +8,7 @@ require (
 	github.com/gin-gonic/gin v1.13.0
 	github.com/go-jose/go-jose/v4 v4.1.8
 	github.com/go-sql-driver/mysql v1.11.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/johnfercher/maroto/v2 v2.4.4
 	github.com/pressly/goose/v3 v3.30.2
 	golang.org/x/crypto v0.62.0
@@ -39,6 +40,9 @@ require (
 	github.com/googleapis/enterprise-certificate-proxy v0.3.4 // indirect
 	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/hhrutter/tiff v1.0.7 // indirect
+	github.com/jackc/pgpassfile v1.0.0 // indirect
+	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/johnfercher/go-tree v1.1.0 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect

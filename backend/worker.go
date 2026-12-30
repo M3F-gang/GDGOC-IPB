@@ -79,7 +79,7 @@ func (a api) claim(ctx context.Context) (db.NextAnalysisRow, error) {
 		return job, err
 	}
 	job.Attempts++
-	_, err = tx.ExecContext(ctx, `UPDATE analyses SET state='running',attempts=?,lease_until=TIMESTAMPADD(SECOND,?,UTC_TIMESTAMP()) WHERE id=?`, job.Attempts, int(a.ai.timeout.Seconds())+10, job.ID)
+	_, err = tx.ExecContext(ctx, `UPDATE analyses SET state='running',attempts=$1,lease_until=NOW() + make_interval(secs => $2::int) WHERE id=$3`, job.Attempts, int(a.ai.timeout.Seconds())+10, job.ID)
 	if err != nil {
 		return job, err
 	}
@@ -122,7 +122,7 @@ func (a api) processNext(ctx context.Context) error {
 		}
 	}
 	slog.Warn("analysis interrupted", "id", job.ID, "attempt", job.Attempts, "state", state, "reason", msg)
-	_, err = a.pool.ExecContext(ctx, `UPDATE analyses SET state=?,error_message=?,lease_until=NULL,available_at=TIMESTAMPADD(SECOND,?,UTC_TIMESTAMP()) WHERE id=? AND state='running' AND attempts=?`, state, msg, job.Attempts*2, job.ID, job.Attempts)
+	_, err = a.pool.ExecContext(ctx, `UPDATE analyses SET state=$1,error_message=$2,lease_until=NULL,available_at=NOW() + make_interval(secs => $3::int) WHERE id=$4 AND state='running' AND attempts=$5`, state, msg, job.Attempts*2, job.ID, job.Attempts)
 	return err
 }
 
@@ -162,7 +162,7 @@ func (r *analysisRun) execute(ctx context.Context) error {
 		used[name] = true
 		data, err := r.tool(ctx, name, len(used), nil)
 		if err == nil && len(used) == 3 {
-			_, err = r.pool.ExecContext(ctx, "UPDATE analyses SET progress=GREATEST(progress,65) WHERE id=? AND state='running' AND attempts=?", r.job.ID, r.job.Attempts)
+			_, err = r.pool.ExecContext(ctx, "UPDATE analyses SET progress=GREATEST(progress,65) WHERE id=$1 AND state='running' AND attempts=$2", r.job.ID, r.job.Attempts)
 		}
 		return data, err
 	})
@@ -194,7 +194,7 @@ func (r *analysisRun) lock(ctx context.Context) (*sql.Tx, error) {
 		return nil, err
 	}
 	var id int64
-	if err = tx.QueryRowContext(ctx, "SELECT id FROM analyses WHERE id=? AND state='running' AND attempts=? FOR UPDATE", r.job.ID, r.job.Attempts).Scan(&id); err == nil {
+	if err = tx.QueryRowContext(ctx, "SELECT id FROM analyses WHERE id=$1 AND state='running' AND attempts=$2 FOR UPDATE", r.job.ID, r.job.Attempts).Scan(&id); err == nil {
 		err = r.check(ctx, tx)
 	}
 	if err != nil {
@@ -204,7 +204,7 @@ func (r *analysisRun) lock(ctx context.Context) (*sql.Tx, error) {
 	return tx, nil
 }
 
-const recordTool = `INSERT INTO ai_tool_calls(analysis_id,name,position,duration_ms,payload) VALUES(?,?,?,?,?)`
+const recordTool = `INSERT INTO ai_tool_calls(analysis_id,name,position,duration_ms,payload) VALUES($1,$2,$3,$4,$5)`
 
 func (r *analysisRun) tool(ctx context.Context, name string, pos int, items []ai.Item) (json.RawMessage, error) {
 	tx, err := r.lock(ctx)
@@ -213,7 +213,7 @@ func (r *analysisRun) tool(ctx context.Context, name string, pos int, items []ai
 	}
 	defer tx.Rollback()
 	var cached []byte
-	err = tx.QueryRowContext(ctx, "SELECT payload FROM ai_tool_calls WHERE analysis_id=? AND name=?", r.job.ID, name).Scan(&cached)
+	err = tx.QueryRowContext(ctx, "SELECT payload FROM ai_tool_calls WHERE analysis_id=$1 AND name=$2", r.job.ID, name).Scan(&cached)
 	if err == nil {
 		return cached, nil
 	}
@@ -235,7 +235,7 @@ func (r *analysisRun) tool(ctx context.Context, name string, pos int, items []ai
 		return nil, err
 	}
 	progress := []int{0, 15, 30, 45, 85}[pos]
-	if _, err = tx.ExecContext(ctx, "UPDATE analyses SET progress=GREATEST(progress,?) WHERE id=?", progress, r.job.ID); err != nil {
+	if _, err = tx.ExecContext(ctx, "UPDATE analyses SET progress=GREATEST(progress,$1) WHERE id=$2", progress, r.job.ID); err != nil {
 		return nil, err
 	}
 	return data, tx.Commit()
@@ -282,7 +282,7 @@ func (r *analysisRun) save(ctx context.Context, data []byte) error {
 	}
 	defer tx.Rollback()
 	start := time.Now()
-	if _, err = tx.ExecContext(ctx, `UPDATE analyses SET state='completed',progress=100,recommendation=?,lease_until=NULL WHERE id=?`, string(data), r.job.ID); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE analyses SET state='completed',progress=100,recommendation=$1,lease_until=NULL WHERE id=$2`, string(data), r.job.ID); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, recordTool, r.job.ID, ai.Save, 5, time.Since(start).Milliseconds(), "{}"); err != nil {

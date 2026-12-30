@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
 	"trustbridge/db"
@@ -38,11 +39,14 @@ func main() {
 func run() error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	url := os.Getenv("MYSQL_DSN")
+	url := os.Getenv("DATABASE_URL")
 	if url == "" {
-		return errors.New("MYSQL_DSN required")
+		url = os.Getenv("SUPABASE_DB_URL")
 	}
-	pool, err := sql.Open("mysql", url)
+	if url == "" {
+		return errors.New("DATABASE_URL required")
+	}
+	pool, err := sql.Open("pgx", url)
 	if err != nil {
 		return err
 	}
@@ -51,7 +55,7 @@ func run() error {
 	pool.SetMaxIdleConns(4)
 	pool.SetConnMaxLifetime(3 * time.Minute)
 	goose.SetBaseFS(files)
-	if err = goose.SetDialect("mysql"); err != nil {
+	if err = goose.SetDialect("postgres"); err != nil {
 		return err
 	}
 	if err = goose.UpContext(ctx, pool, "migrations"); err != nil {
@@ -107,35 +111,61 @@ func (a api) handler() http.Handler {
 	secure := v.Group("", a.session)
 	secure.GET("/me", a.me)
 	secure.DELETE("/me", a.deleteAccount)
+	secure.GET("/me/wallet", a.getMyWallet)
+	secure.PUT("/me/wallet", a.saveMyWallet)
 	secure.PUT("/freelancer/profile", a.saveFreelancerProfile)
 	secure.GET("/freelancers", a.listFreelancers)
 	secure.GET("/admin/me", admin, func(c *gin.Context) { c.JSON(200, user(c)) })
+	secure.GET("/admin/disputes", admin, a.listDisputes)
+	secure.GET("/admin/disputes/:dispute", admin, a.getDispute)
+	secure.POST("/admin/disputes/:dispute/claim", admin, a.claimDispute)
+	secure.POST("/admin/disputes/:dispute/resolve", admin, a.resolveDispute)
 	projects := secure.Group("/projects", a.requireCompleteProfile)
 	projects.GET("", a.list)
 	projects.POST("", customer, a.create)
 	secure.GET("/workspace/projects", a.requireCompleteProfile, a.listWorkspaceProjects)
 	secure.GET("/open-projects", a.requireCompleteProfile, freelancerOnly, a.listOpenProjects)
 	secure.POST("/open-projects/:id/join", a.requireCompleteProfile, freelancerOnly, a.joinOpenProject)
+	secure.GET("/applications", a.requireCompleteProfile, freelancerOnly, a.myApplications)
+	secure.POST("/applications/:id/accept", a.requireCompleteProfile, freelancerOnly, a.acceptInvitation)
 	project := projects.Group("/:id", a.member)
 	project.GET("/detail", a.getWorkspaceProjectDetail)
-	project.PATCH("/agreement", customer, a.updateAgreement)
-	project.POST("/members", customer, a.invite)
-	project.DELETE("/members/:userId", customer, a.removeMember)
-	project.POST("/milestones", customer, a.createMilestone)
-	project.PATCH("/milestones/:milestoneId", customer, a.updateMilestone)
-	project.DELETE("/milestones/:milestoneId", customer, a.deleteMilestone)
+	project.GET("/agreement-versions", a.agreementVersions)
+	project.GET("/participants", a.projectParticipants)
+	project.GET("/applications", customer, a.ownerOnly, a.projectApplications)
+	project.POST("/applications/:freelancer/select", customer, a.ownerOnly, a.selectApplicant)
+	project.PATCH("/agreement", customer, a.ownerOnly, a.updateAgreement)
+	project.POST("/agreement-versions", customer, a.createAgreementVersion)
+	project.POST("/agreement-versions/:agreement/accept", a.acceptAgreement)
+	project.POST("/milestones", customer, a.ownerOnly, a.createMilestone)
+	project.PATCH("/milestones/:milestoneId", customer, a.ownerOnly, a.updateMilestone)
+	project.DELETE("/milestones/:milestoneId", customer, a.ownerOnly, a.deleteMilestone)
+	project.PUT("/milestones/:milestoneId/assignee", customer, a.assignMilestone)
+	project.GET("/repository", a.repositoryStatus)
+	project.POST("/repository", freelancerOnly, a.connectRepository)
+	project.POST("/repository/checkpoints/:checkpoint/retry", freelancerOnly, a.retryCheckpoint)
+	project.PUT("/repository/ai-consent", a.repositoryConsent)
+	project.POST("/repository/observe", customer, a.observeRepository)
+	project.GET("/repository/observations", a.listRepositoryObservations)
+	project.POST("/members", customer, a.ownerOnly, a.invite)
+	project.DELETE("/members/:userId", customer, a.ownerOnly, a.removeMember)
 	project.POST("/milestones/:milestoneId/fund", customer, a.fundMilestone)
+	project.GET("/milestones/:milestoneId/history", a.milestoneHistory)
 	project.POST("/milestones/:milestoneId/proof", freelancerOnly, a.submitMilestoneProof)
+	project.POST("/milestones/:milestoneId/proof/upload", freelancerOnly, a.uploadMilestoneProof)
 	project.POST("/milestones/:milestoneId/approve", customer, a.approveMilestone)
+	project.POST("/milestones/:milestoneId/crypto/verify", customer, a.verifyMilestoneTx)
 	project.POST("/milestones/:milestoneId/revision", customer, a.requestMilestoneRevision)
 	project.POST("/milestones/:milestoneId/dispute", customer, a.disputeMilestone)
 	project.POST("/offers", freelancerOnly, a.createOfferItem)
+	project.GET("/offers/history", a.offerHistory)
 	project.DELETE("/offers/:offerId", freelancerOnly, a.deleteOfferItem)
-	project.PATCH("/offers/:offerId/select", customer, a.toggleOfferSelection)
-	project.POST("/offers/approve", customer, a.approveOffer)
-	project.POST("/offers/reject", customer, a.rejectOffer)
+	project.PATCH("/offers/:offerId/select", customer, a.ownerOnly, a.toggleOfferSelection)
+	project.POST("/offers/approve", customer, a.ownerOnly, a.approveOffer)
+	project.POST("/offers/reject", customer, a.ownerOnly, a.rejectOffer)
 	project.GET("/pdf", a.pdf)
 	project.GET("/messages", a.listMessages)
+	project.GET("/chat/realtime", a.chatRealtimeInfo)
 	project.POST("/messages", a.postMessage)
 	project.GET("/agreements/active", a.activeAgreement)
 	project.PUT("/ai-consent", a.consent)

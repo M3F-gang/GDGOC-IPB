@@ -20,6 +20,8 @@ import {
   Trash2,
 } from 'lucide-react'
 import { formatRupiah } from '../data'
+import MilestoneHistory from '../../components/workspace/MilestoneHistory'
+import MilestoneOnChainPanel from '../../components/workspace/MilestoneOnChainPanel'
 import type { CustomerProjectState, Milestone, MilestoneStatus } from '../types'
 
 type Props = {
@@ -789,6 +791,13 @@ export default function ProjectApprovalTab({
                   </div>
                 )}
               </div>
+
+              {Number.isFinite(Number(project.id)) && Number(project.id) > 0 && (
+                <MilestoneHistory
+                  projectId={Number(project.id)}
+                  milestoneId={Number(milestone.id)}
+                />
+              )}
             </div>
 
             <div className="tbc-ms-col">
@@ -840,11 +849,31 @@ export default function ProjectApprovalTab({
                 </p>
               </div>
 
+              {Number.isFinite(Number(project.id)) &&
+                Number(project.id) > 0 &&
+                Number.isFinite(Number(milestone.id)) &&
+                Number(milestone.id) > 0 && (
+                  <MilestoneOnChainPanel
+                    key={`${project.id}-${milestone.id}`}
+                    projectId={Number(project.id)}
+                    milestoneId={Number(milestone.id)}
+                    milestoneAmountIdr={milestone.amount}
+                    milestoneStatus={milestone.status}
+                    freelancerWallet={project.freelancerWallet}
+                    existingTxHash={milestone.txHash}
+                    existingChainId={milestone.chainId}
+                    onVerified={(msg) => {
+                      setErrorMsg('')
+                      setFeedback(msg)
+                    }}
+                  />
+                )}
+
               {milestone.status === 'Menunggu pendanaan' && (
                 <button
                   type="button"
                   disabled={isBusy}
-                  className="tbc-btn tbc-btn-primary tbc-btn-full"
+                  className="tbc-btn tbc-btn-secondary tbc-btn-full"
                   onClick={() => void handleFund(milestone)}
                 >
                   {isBusy ? 'Memproses...' : 'Danai Milestone (Simulasi)'}
@@ -856,11 +885,15 @@ export default function ProjectApprovalTab({
                   <button
                     type="button"
                     disabled={isBusy}
-                    className="tbc-btn tbc-btn-primary tbc-btn-full"
+                    className={milestone.txHash ? 'tbc-btn tbc-btn-secondary tbc-btn-full' : 'tbc-btn tbc-btn-primary tbc-btn-full'}
                     onClick={() => void handleApprove(milestone)}
                   >
                     <CheckCircle2 size={16} aria-hidden="true" />
-                    {isBusy ? 'Memproses...' : 'Setujui Hasil'}
+                    {isBusy
+                      ? 'Memproses...'
+                      : milestone.txHash
+                        ? 'Setujui Hasil (Simulasi Server)'
+                        : 'Setujui Hasil'}
                   </button>
                   <button
                     type="button"

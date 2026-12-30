@@ -127,7 +127,7 @@ func TestGoogleLogin(t *testing.T) {
 					}
 					mock.ExpectQuery("name: Credentials").WithArgs("qa@example.com").WillReturnRows(rows)
 					if tc.name == "new customer" {
-						mock.ExpectExec("INSERT INTO users").WithArgs("QA", "qa@example.com", "!", customerRole).WillReturnResult(sqlmock.NewResult(7, 1))
+						mock.ExpectQuery("INSERT INTO users").WithArgs("QA", "qa@example.com", "!", customerRole).WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(7))
 					}
 					if tc.status == 204 {
 						mock.ExpectExec("INSERT INTO google_accounts").WithArgs("google-sub", 7).WillReturnResult(sqlmock.NewResult(1, 1))

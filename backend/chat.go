@@ -35,7 +35,7 @@ func (a api) listMessages(c *gin.Context) {
 		`SELECT m.id, m.project_id, m.sender_id, u.name, u.role, m.body, m.created_at
 		 FROM messages m
 		 JOIN users u ON u.id = m.sender_id
-		 WHERE m.project_id = ? AND m.id > ?
+		 WHERE m.project_id = $1 AND m.id > $2
 		 ORDER BY m.id ASC
 		 LIMIT 200`,
 		project(c).ID,
@@ -78,17 +78,14 @@ func (a api) postMessage(c *gin.Context) {
 	u := user(c)
 	p := project(c)
 	ctx := c.Request.Context()
-	res, err := a.pool.ExecContext(
+	var id int64
+	err := a.pool.QueryRowContext(
 		ctx,
-		`INSERT INTO messages (project_id, sender_id, body) VALUES (?, ?, ?)`,
+		`INSERT INTO messages (project_id, sender_id, body) VALUES ($1, $2, $3) RETURNING id`,
 		p.ID,
 		u.ID,
 		body,
-	)
-	if failed(c, err) {
-		return
-	}
-	id, err := res.LastInsertId()
+	).Scan(&id)
 	if failed(c, err) {
 		return
 	}
@@ -98,12 +95,13 @@ func (a api) postMessage(c *gin.Context) {
 		`SELECT m.id, m.project_id, m.sender_id, u.name, u.role, m.body, m.created_at
 		 FROM messages m
 		 JOIN users u ON u.id = m.sender_id
-		 WHERE m.id = ? AND m.project_id = ?`,
+		 WHERE m.id = $1 AND m.project_id = $2`,
 		id,
 		p.ID,
 	).Scan(&m.ID, &m.ProjectID, &m.SenderID, &m.SenderName, &m.SenderRole, &m.Body, &m.CreatedAt)
 	if failed(c, err) {
 		return
 	}
+	a.notifyChatRealtime(p.ID, m.ID)
 	c.JSON(201, m)
 }

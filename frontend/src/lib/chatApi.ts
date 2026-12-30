@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Role } from '../accounts'
+import { getSupabaseRealtimeClient, isSupabaseRealtimeConfigured } from './supabaseRealtime'
 
 export type ApiProject = {
   id: number
@@ -14,6 +16,13 @@ export type ApiChatMessage = {
   sender_role: Role
   body: string
   created_at: string
+}
+
+export type ChatTransportMode = 'off' | 'connecting' | 'realtime' | 'polling'
+
+type RealtimeInfoResponse = {
+  enabled: boolean
+  topic: string
 }
 
 async function parseError(response: Response, fallback: string): Promise<string> {
@@ -67,9 +76,72 @@ export function useInviteFreelancer() {
   })
 }
 
+function useChatRealtimeChannel(projectId: number | null): ChatTransportMode {
+  const client = useQueryClient()
+  const [subState, setSubState] = useState<{
+    topic: string
+    status: 'realtime' | 'polling'
+  } | null>(null)
+
+  const infoQuery = useQuery<RealtimeInfoResponse>({
+    queryKey: ['api', 'chat-realtime', projectId],
+    enabled: projectId !== null && isSupabaseRealtimeConfigured,
+    queryFn: async ({ signal }) => {
+      const res = await fetch(`/api/projects/${projectId}/chat/realtime`, { signal })
+      if (!res.ok) throw new Error('Realtime info unavailable')
+      return res.json()
+    },
+    staleTime: Infinity,
+    retry: false,
+  })
+
+  const topic =
+    isSupabaseRealtimeConfigured && infoQuery.data?.enabled ? infoQuery.data.topic : ''
+
+  useEffect(() => {
+    if (!topic || projectId === null) return
+    const supabase = getSupabaseRealtimeClient()
+    if (!supabase) return
+
+    let active = true
+    const channel = supabase
+      .channel(topic, { config: { broadcast: { self: false } } })
+      .on('broadcast', { event: 'new_message' }, () => {
+        void client.invalidateQueries({ queryKey: ['api', 'messages', projectId] })
+      })
+      .subscribe((status) => {
+        if (!active) return
+        if (status === 'SUBSCRIBED') {
+          setSubState({ topic, status: 'realtime' })
+          void client.invalidateQueries({ queryKey: ['api', 'messages', projectId] })
+        } else if (
+          status === 'CHANNEL_ERROR' ||
+          status === 'TIMED_OUT' ||
+          status === 'CLOSED'
+        ) {
+          setSubState({ topic, status: 'polling' })
+        }
+      })
+
+    return () => {
+      active = false
+      void supabase.removeChannel(channel)
+    }
+  }, [client, projectId, topic])
+
+  if (projectId === null) return 'off'
+  if (!isSupabaseRealtimeConfigured) return 'polling'
+  if (infoQuery.isError) return 'polling'
+  if (infoQuery.isSuccess && !infoQuery.data.enabled) return 'polling'
+  if (topic && subState?.topic === topic) return subState.status
+  return 'connecting'
+}
+
 export function useProjectMessages(projectId: number | null) {
   const client = useQueryClient()
-  return useQuery<ApiChatMessage[]>({
+  const transportMode = useChatRealtimeChannel(projectId)
+
+  const query = useQuery<ApiChatMessage[]>({
     queryKey: ['api', 'messages', projectId],
     enabled: projectId !== null,
     queryFn: async ({ signal }) => {
@@ -85,9 +157,11 @@ export function useProjectMessages(projectId: number | null) {
       } while (page.length === 200)
       return messages
     },
-    refetchInterval: 2500,
+    refetchInterval: transportMode === 'realtime' ? false : 2500,
     retry: false,
   })
+
+  return { ...query, transportMode }
 }
 
 export function useSendProjectMessage() {

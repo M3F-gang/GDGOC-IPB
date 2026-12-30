@@ -10,6 +10,12 @@ import (
 	"time"
 )
 
+type AgreementSignature struct {
+	AgreementID int64     `json:"agreement_id"`
+	UserID      int64     `json:"user_id"`
+	SignedAt    time.Time `json:"signed_at"`
+}
+
 type AiConsent struct {
 	ProjectID        int64  `json:"project_id"`
 	UserID           int64  `json:"user_id"`
@@ -70,20 +76,58 @@ type Message struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type MilestoneEvidence struct {
+	ID           int64         `json:"id"`
+	ProjectID    int64         `json:"project_id"`
+	MilestoneID  int64         `json:"milestone_id"`
+	UserID       sql.NullInt64 `json:"user_id"`
+	EvidenceUrl  string        `json:"evidence_url"`
+	EvidenceNote string        `json:"evidence_note"`
+	CreatedAt    sql.NullTime  `json:"created_at"`
+}
+
+type MilestoneRevisionRequest struct {
+	ID          int64     `json:"id"`
+	ProjectID   int64     `json:"project_id"`
+	MilestoneID int64     `json:"milestone_id"`
+	RequestedBy int64     `json:"requested_by"`
+	Note        string    `json:"note"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
 type Project struct {
-	ID                 int64     `json:"id"`
-	Name               string    `json:"name"`
-	Category           string    `json:"category"`
-	Scope              string    `json:"scope"`
-	Budget             uint32    `json:"budget"`
-	Deadline           string    `json:"deadline"`
-	RevisionQuota      uint32    `json:"revision_quota"`
-	RevisionsUsed      uint32    `json:"revisions_used"`
-	AgreementVersion   string    `json:"agreement_version"`
-	CreatedAt          time.Time `json:"created_at"`
-	ApprovedAddonValue uint32    `json:"approved_addon_value"`
-	OfferVersion       uint32    `json:"offer_version"`
-	OfferStatus        string    `json:"offer_status"`
+	ID                 int64          `json:"id"`
+	Name               string         `json:"name"`
+	Category           string         `json:"category"`
+	Scope              string         `json:"scope"`
+	Budget             uint32         `json:"budget"`
+	Deadline           string         `json:"deadline"`
+	RevisionQuota      uint32         `json:"revision_quota"`
+	RevisionsUsed      uint32         `json:"revisions_used"`
+	AgreementVersion   string         `json:"agreement_version"`
+	CreatedAt          time.Time      `json:"created_at"`
+	ApprovedAddonValue uint32         `json:"approved_addon_value"`
+	OfferVersion       uint32         `json:"offer_version"`
+	OfferStatus        string         `json:"offer_status"`
+	OwnerID            sql.NullInt64  `json:"owner_id"`
+	LegacyOfferStatus  sql.NullString `json:"legacy_offer_status"`
+}
+
+type ProjectAgreement struct {
+	ID            int64           `json:"id"`
+	ProjectID     int64           `json:"project_id"`
+	VersionNumber uint32          `json:"version_number"`
+	Snapshot      json.RawMessage `json:"snapshot"`
+	State         string          `json:"state"`
+	CreatedBy     int64           `json:"created_by"`
+	CreatedAt     time.Time       `json:"created_at"`
+}
+
+type ProjectApplication struct {
+	ProjectID    int64     `json:"project_id"`
+	FreelancerID int64     `json:"freelancer_id"`
+	State        string    `json:"state"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 type ProjectClause struct {
@@ -104,29 +148,80 @@ type ProjectEvent struct {
 }
 
 type ProjectMilestone struct {
-	ID             int64  `json:"id"`
-	ProjectID      int64  `json:"project_id"`
-	Title          string `json:"title"`
-	Deliverable    string `json:"deliverable"`
-	Criteria       string `json:"criteria"`
-	Amount         uint32 `json:"amount"`
-	DueDate        string `json:"due_date"`
-	Status         string `json:"status"`
-	EvidenceUrl    string `json:"evidence_url"`
-	EvidenceNote   string `json:"evidence_note"`
-	ClientFeedback string `json:"client_feedback"`
+	ID                   int64         `json:"id"`
+	ProjectID            int64         `json:"project_id"`
+	Title                string        `json:"title"`
+	Deliverable          string        `json:"deliverable"`
+	Criteria             string        `json:"criteria"`
+	Amount               uint32        `json:"amount"`
+	DueDate              string        `json:"due_date"`
+	Status               string        `json:"status"`
+	EvidenceUrl          string        `json:"evidence_url"`
+	EvidenceNote         string        `json:"evidence_note"`
+	ClientFeedback       string        `json:"client_feedback"`
+	AssignedFreelancerID sql.NullInt64 `json:"assigned_freelancer_id"`
+}
+
+type ProjectOfferDecision struct {
+	ID           int64           `json:"id"`
+	ProjectID    int64           `json:"project_id"`
+	BatchVersion uint32          `json:"batch_version"`
+	FreelancerID int64           `json:"freelancer_id"`
+	DecidedBy    int64           `json:"decided_by"`
+	Status       string          `json:"status"`
+	Total        uint64          `json:"total"`
+	Items        json.RawMessage `json:"items"`
+	DecidedAt    time.Time       `json:"decided_at"`
 }
 
 type ProjectOfferItem struct {
-	ID        int64     `json:"id"`
-	ProjectID int64     `json:"project_id"`
-	Label     string    `json:"label"`
-	ClauseRef string    `json:"clause_ref"`
-	Reason    string    `json:"reason"`
-	Price     uint32    `json:"price"`
-	Selected  bool      `json:"selected"`
-	CreatedBy int64     `json:"created_by"`
-	CreatedAt time.Time `json:"created_at"`
+	ID           int64     `json:"id"`
+	ProjectID    int64     `json:"project_id"`
+	Label        string    `json:"label"`
+	ClauseRef    string    `json:"clause_ref"`
+	Reason       string    `json:"reason"`
+	Price        uint32    `json:"price"`
+	Selected     bool      `json:"selected"`
+	CreatedBy    int64     `json:"created_by"`
+	CreatedAt    time.Time `json:"created_at"`
+	BatchVersion uint32    `json:"batch_version"`
+}
+
+type ProjectRepository struct {
+	ProjectID  int64  `json:"project_id"`
+	Host       string `json:"host"`
+	Path       string `json:"path"`
+	BranchName string `json:"branch_name"`
+}
+
+type RepositoryAiConsent struct {
+	ProjectID int64 `json:"project_id"`
+	UserID    int64 `json:"user_id"`
+}
+
+type RepositoryCheckpoint struct {
+	ID           int64           `json:"id"`
+	ProjectID    int64           `json:"project_id"`
+	MilestoneID  sql.NullInt64   `json:"milestone_id"`
+	CommitHash   string          `json:"commit_hash"`
+	CreatedAt    time.Time       `json:"created_at"`
+	PreviousHash string          `json:"previous_hash"`
+	State        string          `json:"state"`
+	ChangesJson  json.RawMessage `json:"changes_json"`
+	ErrorMessage string          `json:"error_message"`
+	FilesJson    sql.NullString  `json:"files_json"`
+}
+
+type RepositoryObserverAnswer struct {
+	ID            int64           `json:"id"`
+	ProjectID     int64           `json:"project_id"`
+	UserID        int64           `json:"user_id"`
+	Question      string          `json:"question"`
+	Answer        string          `json:"answer"`
+	CitationsJson json.RawMessage `json:"citations_json"`
+	CommitHash    string          `json:"commit_hash"`
+	PreviousHash  string          `json:"previous_hash"`
+	CreatedAt     time.Time       `json:"created_at"`
 }
 
 type Session struct {

@@ -27,6 +27,12 @@ import {
   useWorkspaceProjects,
 } from './lib/workspaceApi'
 import ProjectPdfModal from './components/workspace/ProjectPdfModal'
+import RepositoryPanel from './components/workspace/RepositoryPanel'
+import AgreementPanel from './components/workspace/AgreementPanel'
+import ApplicationsPanel from './components/workspace/ApplicationsPanel'
+import MilestoneHistory from './components/workspace/MilestoneHistory'
+import { MilestoneTxBadge } from './components/workspace/MilestoneOnChainPanel'
+import WalletConnectControl from './components/workspace/WalletConnectControl'
 import './customer/customer.css'
 import './Freelancer.css'
 
@@ -115,7 +121,7 @@ export default function Freelancer() {
     setProofSuccess('')
     setBusyMilestoneId(milestoneId)
     try {
-      await submitProofMut.mutateAsync({
+      const result = await submitProofMut.mutateAsync({
         projectId: activeProject.id,
         milestoneId,
         evidenceUrl: url,
@@ -126,7 +132,9 @@ export default function Freelancer() {
         delete next[milestoneId]
         return next
       })
-      setProofSuccess('Bukti hasil kerja terkirim dan menunggu tinjauan pelanggan.')
+      setProofSuccess(result.checkpoint_status === 'failed'
+        ? 'Bukti terkirim. Checkpoint gagal diperiksa, pastikan repository tetap publik.'
+        : 'Bukti hasil kerja terkirim dan menunggu tinjauan pelanggan.')
     } catch (err) {
       setProofError(err instanceof Error ? err.message : 'Gagal mengirim bukti hasil.')
     } finally {
@@ -155,10 +163,10 @@ export default function Freelancer() {
     try {
       await joinProjectMut.mutateAsync(projectId)
       setSelectedProjectId(projectId)
-      setJoinSuccess(`Anda berhasil bergabung ke proyek "${projectName}".`)
+      setJoinSuccess(`Lamaran untuk proyek "${projectName}" terkirim. Tunggu pelanggan memilih freelancer.`)
       setSection('proyek')
     } catch (err) {
-      setJoinError(err instanceof Error ? err.message : 'Gagal mengambil proyek.')
+      setJoinError(err instanceof Error ? err.message : 'Gagal mengajukan lamaran.')
     } finally {
       setBusyJoinId(null)
     }
@@ -332,7 +340,8 @@ export default function Freelancer() {
               {`Terhubung sebagai ${displayName} · Tarif ${formatRp(flProfile.rate)} / fitur`}
             </span>
           </div>
-          <div className="tbc-topbar-actions">
+          <div className="tbc-topbar-actions flex flex-wrap items-center gap-2">
+            <WalletConnectControl enabled={Boolean(account)} roleHint="freelancer" />
             <Link to="/freelancer/profil" className="tbc-btn tbc-btn-secondary">
               Profil Jasa
             </Link>
@@ -342,6 +351,7 @@ export default function Freelancer() {
         <main className="tbc-content">
           {section === 'proyek' && (
             <>
+              <ApplicationsPanel />
               {joinSuccess && <p role="status" className="tbc-notice-ok">{joinSuccess}</p>}
               {proofSuccess && <p role="status" className="tbc-notice-ok">{proofSuccess}</p>}
               {proofError && <p role="alert" className="fl-error-banner">{proofError}</p>}
@@ -482,6 +492,12 @@ export default function Freelancer() {
                               {m.client_feedback && (
                                 <small><strong>Catatan klien:</strong> {m.client_feedback}</small>
                               )}
+                              <MilestoneTxBadge
+                                txHash={m.tx_hash}
+                                chainId={m.chain_id}
+                                walletAddress={m.wallet_address}
+                              />
+                              <MilestoneHistory projectId={activeProject.id} milestoneId={m.id} />
                               {canSubmit && (
                                 <form className="fl-inline-form" onSubmit={(e) => void handleSubmitProof(e, m.id)}>
                                   <input
@@ -519,6 +535,9 @@ export default function Freelancer() {
                         })
                       )}
                     </div>
+
+                    {account && <AgreementPanel projectId={activeProject.id} userId={account.id} milestones={activeProject.milestones} />}
+                    <RepositoryPanel projectId={activeProject.id} editable />
                   </section>
                 </>
               )}
@@ -574,7 +593,7 @@ export default function Freelancer() {
                         disabled={busyJoinId === op.id}
                         onClick={() => void handleTakeProject(op.id, op.name)}
                       >
-                        {busyJoinId === op.id ? 'Mengambil...' : 'Tinjau & Ambil Proyek'}
+                        {busyJoinId === op.id ? 'Mengirim...' : 'Ajukan Lamaran'}
                       </button>
                     </article>
                   ))}
@@ -592,7 +611,13 @@ export default function Freelancer() {
                 <div className="fl-chat-head">
                   <div className="fl-chat-title-group">
                     <h2>{resolvedApiProjectId !== null ? `Chat Proyek (#${resolvedApiProjectId})` : 'Chat Proyek'}</h2>
-                    <span className="fl-live-pill is-live">Live</span>
+                    <span className="fl-live-pill is-live">
+                      {liveMessagesQuery.transportMode === 'realtime'
+                        ? 'Realtime'
+                        : liveMessagesQuery.transportMode === 'connecting'
+                          ? 'Menghubungkan...'
+                          : 'Live (Polling)'}
+                    </span>
                   </div>
                   <select
                     aria-label="Pilih proyek chat server"
@@ -831,7 +856,9 @@ export default function Freelancer() {
           {section === 'pendapatan' && (
             <section className="fl-card">
               <h2>Ringkasan Pendapatan Simulasi</h2>
-              <p className="fl-sub">Dihitung langsung dari milestone proyek aktif akun Anda (bukan dana riil).</p>
+              <p className="fl-sub">
+                Dihitung langsung dari milestone proyek aktif akun Anda (bukan dana riil). Untuk menerima pencairan mUSDC testnet dari klien lewat smart contract <code>release()</code>, pastikan tombol <strong>Hubungkan Wallet</strong> di kanan atas sudah terhubung ke akun MetaMask Base Sepolia Anda.
+              </p>
               <div className="fl-earn-grid">
                 <div className="fl-earn-box"><span>Dana Dilepas (Disetujui)</span><strong>{formatRp(totalReleased)}</strong></div>
                 <div className="fl-earn-box"><span>Tertahan di Escrow Simulasi</span><strong>{formatRp(totalEscrow)}</strong></div>

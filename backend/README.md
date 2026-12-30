@@ -1,6 +1,6 @@
 ﻿# TrustBridge API
 
-Gunakan database khusus TrustBridge pada server MySQL 8.0.30 Laragon di 127.0.0.1 port 3306. Untuk instalasi baru, salin backend/.env.example ke backend/.env lalu sesuaikan MYSQL_DSN. Skrip PowerShell membaca file ini jika variabel belum diatur. Migrasi berjalan otomatis saat API dimulai. Untuk HTTPS gunakan COOKIE_SECURE=true.
+Backend menggunakan **PostgreSQL (Supabase)** melalui driver `pgx/v5/stdlib`. Untuk instalasi baru, salin `backend/.env.example` ke `backend/.env` lalu sesuaikan `DATABASE_URL`. Skrip PowerShell membaca file ini jika variabel belum diatur. Migrasi Goose (`001`–`017`) berjalan otomatis saat API dimulai. Untuk HTTPS gunakan `COOKIE_SECURE=true`.
 
 Dari direktori TrustBridge, jalankan di dua terminal PowerShell.
 
@@ -29,6 +29,28 @@ Pelanggan dan freelancer masuk melalui `/login`. Freelancer yang baru mendaftar 
 
 Jika profil belum lengkap, `GET /api/me` tidak memuat objek `freelancer`, akses API proyek ditolak dan akun belum bisa menerima undangan. Ketentuan ini berlaku juga untuk akun freelancer lama. Data proyek sebelumnya tetap tersimpan.
 
+## Upload Bukti Milestone (Supabase Storage)
+
+Endpoint `POST /api/projects/{id}/milestones/{milestoneId}/proof/upload` menerima `multipart/form-data` dengan field `file` (wajib, maks. 10 MB) dan `evidence_note` (opsional, maks. 1.000 karakter). Backend memeriksa magic-byte file (`image/png`, `image/jpeg`, `image/webp`, `application/pdf`), mengunggahnya ke Supabase Storage bucket `SUPABASE_STORAGE_BUCKET` (default `milestone-evidence`), lalu menyimpan URL publiknya pada `project_milestones.evidence_url` dan mengubah status milestone menjadi `Menunggu tinjauan`.
+
+Variabel environment yang diperlukan di `backend/.env`:
+
+```env
+SUPABASE_URL=https://<project-ref>.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=
+SUPABASE_STORAGE_BUCKET=milestone-evidence
+```
+
+## Sinkronisasi Transaksi Crypto (Base Sepolia / Polygon Amoy)
+
+Migrasi `017_crypto_escrow.sql` menambahkan kolom `tx_hash`, `wallet_address`, `chain_id`, dan `tx_verified_at` pada `project_milestones` beserta unique index parsial `(chain_id, LOWER(tx_hash)) WHERE tx_hash <> ''` untuk mencegah replay transaksi.
+
+Endpoint `POST /api/projects/{id}/milestones/{milestoneId}/crypto/verify` memanggil `eth_getTransactionReceipt` ke RPC blockchain sebelum mengubah status milestone:
+
+- **Chain didukung:** Base Sepolia (`84532`, default `https://sepolia.base.org`) dan Polygon Amoy (`80002`, default `https://rpc-amoy.polygon.technology`).
+- **Action:** `fund` (`Menunggu pendanaan` → `Didanai (simulasi)`) atau `release` (`Menunggu tinjauan` → `Disetujui`).
+- **Override RPC opsional:** `BASE_SEPOLIA_RPC_URL` dan `POLYGON_AMOY_RPC_URL`.
+
 ## Tes backend
 
 Dari folder `TrustBridge/backend`, jalankan perintah berikut di PowerShell.
@@ -44,6 +66,20 @@ Jika Go sudah ada di PATH, gunakan `go test -count=1 -v ./...`. Tes autentikasi 
 Folder .local khusus mesin pengembangan ini dan tidak masuk Git. Di mesin lain pasang Go sesuai go.mod, MySQL 8.0.30 dan Node.js. Buat database kosong milik pengguna aplikasi. Atur MYSQL_DSN ke DSN MySQL dengan parseTime=true. Untuk HTTP lokal saja set COOKIE_SECURE=false. Jalankan npm --prefix frontend ci dan perintah di atas. Di luar Windows jalankan go run . dari backend. Gunakan reverse proxy HTTPS untuk deployment, sajikan hanya dist sebagai file statis, dan pertahankan Host asli ketika meneruskan /api.
 
 Goose menjalankan migrasi saat API dimulai. SQL berada di migrations dan queries.sql. Untuk membuat ulang db dari direktori backend jalankan ../.local/sqlc.exe generate atau sqlc generate dengan sqlc 1.30.0.
+
+## Checkpoint repository dan Pengamat Klien
+
+Freelancer dapat menghubungkan satu repository publik GitHub, GitLab, atau Bitbucket Cloud di halaman proyek. Sistem memeriksa akses publik dan mencatat commit branch default sebagai checkpoint awal. Setiap bukti milestone berikutnya mencatat commit terbaru dan membandingkannya dengan checkpoint sebelumnya. Jika pemeriksaan gagal, bukti tetap tersimpan dan checkpoint dapat diperiksa ulang melalui tombol di dashboard freelancer.
+
+Setiap checkpoint juga menyimpan snapshot seluruh berkas repository pada commit tersebut di kolom `files_json`, sehingga daftar file dan isinya dapat dilacak dari checkpoint awal. Bila snapshot belum tersedia untuk checkpoint lama, backend mengambilnya saat Pengamat Klien pertama kali dipakai.
+
+Pelanggan dan freelancer perlu menyetujui analisis repository melalui checkbox pada panel masing-masing. Setelah itu pelanggan dapat bertanya di Pengamat Klien. Gemini menggunakan tool calling untuk membaca checkpoint, seluruh berkas repository (`ambil_repository`), perubahan file, target milestone, dan catatan progres. Backend membatasi pemanggilan tool dan akses hanya ke proyek terkait.
+
+Hasil menunjukkan commit, daftar seluruh berkas repository, perubahan file, dan batasan pemeriksaan. Snapshot dibatasi maksimal 5.000 berkas, 256 KB per berkas, dan total 2 MB isi teks; file biner hanya dicatat nama dan ukurannya. AI tidak menjalankan atau menguji program, dan persetujuan milestone tetap dilakukan pelanggan.
+
+Repository publik masih dapat memuat rahasia. Backend menyaring beberapa nama file dan pola rahasia sebelum mengirim isi berkas ke Gemini, tetapi penyaringan ini tidak menjamin semua data sensitif terdeteksi. Gunakan repository yang memang aman untuk dibagikan.
+
+API repository tersedia di `/api/projects/{id}/repository`, `/repository/ai-consent`, `/repository/observe`, `/repository/observations`, dan `/repository/checkpoints/{checkpoint}/retry`. Jawaban Pengamat Klien disimpan di tabel `repository_observer_answers` dan ditampilkan kembali setelah halaman dimuat ulang, lalu dihapus otomatis setelah 24 jam. Dokumentasi terperinci tersedia pada OpenAPI. Saat API dimulai, Goose menjalankan migrasi `009`, `010`, `011`, dan `012`.
 
 ## Analisis AI di chat
 

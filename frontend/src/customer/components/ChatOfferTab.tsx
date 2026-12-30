@@ -270,7 +270,9 @@ export default function ChatOfferTab({
       })
       setSelectedFreelancerId('')
       setShowInvite(false)
-      setFeedback(`${target?.display_name ?? 'Freelancer'} berhasil ditambahkan ke proyek chat ini.`)
+      setFeedback(
+        `Undangan untuk ${target?.display_name ?? 'freelancer'} terkirim. Pilih freelancer setelah undangan diterima.`,
+      )
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal mengundang freelancer.')
     }
@@ -317,9 +319,15 @@ export default function ChatOfferTab({
 
   const activeHeaderTitle =
     usingLiveChat && activeApiProject ? activeApiProject.name : project.freelancerLabel
+  const liveStatusText =
+    liveMessagesQuery.transportMode === 'realtime'
+      ? 'Realtime'
+      : liveMessagesQuery.transportMode === 'connecting'
+        ? 'Menghubungkan...'
+        : 'Live (polling 2,5 dtk)'
   const activeHeaderSub =
     usingLiveChat && activeApiProject
-      ? `Proyek aktif #${activeApiProject.id} · Terhubung`
+      ? `Proyek aktif #${activeApiProject.id} · ${liveStatusText}`
       : `#${project.id} · Simulasi lokal`
 
   return (
