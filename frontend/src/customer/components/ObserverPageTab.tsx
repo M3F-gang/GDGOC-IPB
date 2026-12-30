@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import type { CustomerProjectState } from '../types'
+import RepositoryPanel from '../../components/workspace/RepositoryPanel'
+import MarkdownAnswer from '../../components/workspace/MarkdownAnswer'
+import { useRepository } from '../../lib/repositoryApi'
 
 type Props = {
   project: CustomerProjectState
-  onAskObserver: (question: string) => void
+  onAskObserver: (question: string) => Promise<void>
 }
 
 const QUICK_QUESTIONS = [
@@ -16,6 +19,38 @@ const QUICK_QUESTIONS = [
 export default function ObserverPageTab({ project, onAskObserver }: Props) {
   const [question, setQuestion] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
+  const [pending, setPending] = useState(false)
+  const numericId = Number(project.id)
+  const projectId = Number.isFinite(numericId) && numericId > 0 ? numericId : null
+  const repository = useRepository(projectId)
+  const connected = !!repository.data?.connected
+  const ready = !!repository.data?.ready
+  const canAsk = connected && ready
+  const blockedReason = repository.isError
+    ? 'Status repository tidak dapat dimuat. Muat ulang halaman.'
+    : !repository.data
+      ? ''
+      : !connected
+        ? 'Freelancer belum menghubungkan repository. Pengamat Klien aktif setelah repository terhubung.'
+        : !ready
+          ? repository.data.customer_consent
+            ? 'Menunggu persetujuan freelancer untuk analisis repository.'
+            : 'Centang persetujuan analisis repository di panel Repository proyek.'
+          : ''
+
+  async function ask(value: string) {
+    if (pending || !canAsk) return
+    setPending(true)
+    setErrorMsg('')
+    try {
+      await onAskObserver(value)
+      setQuestion('')
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Analisis progres gagal. Coba lagi.')
+    } finally {
+      setPending(false)
+    }
+  }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -24,9 +59,7 @@ export default function ObserverPageTab({ project, onAskObserver }: Props) {
       setErrorMsg('Tuliskan pertanyaan terlebih dahulu.')
       return
     }
-    setErrorMsg('')
-    onAskObserver(clean)
-    setQuestion('')
+    void ask(clean)
   }
 
   return (
@@ -35,7 +68,7 @@ export default function ObserverPageTab({ project, onAskObserver }: Props) {
         <div className="tbc-surface-head">
           <div>
             <h2 id="observer-qa-heading">Tanya progres proyek</h2>
-            <p>Agen hanya menjawab dari catatan resmi yang dibagikan freelancer, tanpa mengarang.</p>
+            <p>Agen menggunakan checkpoint repository dan catatan proyek. Periksa kembali rujukannya.</p>
           </div>
           <span className="tbc-status tbc-status-info">Hanya baca</span>
         </div>
@@ -52,12 +85,14 @@ export default function ObserverPageTab({ project, onAskObserver }: Props) {
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 placeholder="Contoh: Sudah sampai mana?"
+                disabled={pending || !canAsk}
               />
-              <button type="submit" className="tbc-btn tbc-btn-primary">
-                Tanyakan
+              <button type="submit" className="tbc-btn tbc-btn-primary" disabled={pending || !canAsk}>
+                {pending ? 'Memeriksa...' : 'Tanyakan'}
               </button>
             </div>
             {errorMsg && <p role="alert" className="tbc-notice-err">{errorMsg}</p>}
+            {blockedReason && <p role={repository.isError ? 'alert' : 'status'} className="text-[13px] text-[#475569]">{blockedReason}</p>}
           </form>
 
           <div className="flex flex-wrap gap-2" aria-label="Pertanyaan cepat">
@@ -66,18 +101,20 @@ export default function ObserverPageTab({ project, onAskObserver }: Props) {
                 key={q}
                 type="button"
                 className="tbc-btn tbc-btn-quiet"
-                onClick={() => onAskObserver(q)}
+                disabled={pending || !canAsk}
+                onClick={() => void ask(q)}
               >
                 {q}
               </button>
             ))}
           </div>
         </div>
+        {pending && <p role="status" className="tbc-surface-pad">Memeriksa checkpoint dan catatan proyek...</p>}
 
         <div className="border-t border-[#e2e8f0]">
           {project.observerHistory.length === 0 ? (
             <div className="tbc-surface-pad text-[13px] text-[#475569]">
-              Belum ada pertanyaan. Klik &ldquo;Sudah sampai mana?&rdquo; untuk melihat ringkasan dari catatan progres.
+              Belum ada pertanyaan. Klik &ldquo;Sudah sampai mana?&rdquo; untuk melihat ringkasan dari checkpoint repository dan catatan progres.
             </div>
           ) : (
             project.observerHistory.map((entry) => (
@@ -86,12 +123,13 @@ export default function ObserverPageTab({ project, onAskObserver }: Props) {
                   <strong className="text-[13.5px] text-[#0f172a]">{entry.question}</strong>
                   <span className="text-[11.5px] text-[#475569]">{entry.timestamp}</span>
                 </div>
-                <p className="m-0 text-[13.5px] text-[#334155] leading-relaxed">{entry.answer}</p>
+                <MarkdownAnswer text={entry.answer} />
                 {entry.citations.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11.5px] text-[#475569]">Rujukan:</span>
                     {entry.citations.map((cite) => (
-                      <span key={cite} className="tbc-status tbc-status-muted">
-                        Rujukan: {cite}
+                      <span key={cite} className="tbc-status tbc-status-muted tbc-citation">
+                        {cite}
                       </span>
                     ))}
                   </div>
@@ -110,6 +148,8 @@ export default function ObserverPageTab({ project, onAskObserver }: Props) {
           </div>
           <span className="tbc-status tbc-status-muted">{project.progressUpdates.length} catatan</span>
         </div>
+
+        {projectId !== null && <RepositoryPanel projectId={projectId} editable={false} />}
 
         {project.progressUpdates.length === 0 ? (
           <div className="tbc-surface-pad text-[13px] text-[#475569]">

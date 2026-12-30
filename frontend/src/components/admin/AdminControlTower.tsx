@@ -6,6 +6,7 @@ import { AiObservabilityTab } from '@/components/admin/AiObservabilityTab'
 import { AuthorizationAuditTab } from '@/components/admin/AuthorizationAuditTab'
 import { BenchmarkTab } from '@/components/admin/BenchmarkTab'
 import { DisputeCenterTab } from '@/components/admin/DisputeCenterTab'
+import { LiveDisputes } from '@/components/admin/LiveDisputes'
 import { OverviewTab } from '@/components/admin/OverviewTab'
 import { ToolCallInspectorDrawer } from '@/components/admin/ToolCallInspectorDrawer'
 import {
@@ -264,6 +265,7 @@ export function AdminControlTower() {
             />
           )}
           {activeModule === 'disputes' && (
+            <><LiveDisputes /><details><summary>Contoh tampilan sengketa (data demo)</summary>
             <DisputeCenterTab
               tickets={tickets}
               activeTicketId={activeTicketId}
@@ -271,6 +273,7 @@ export function AdminControlTower() {
               onUpdateTicket={handleUpdateDispute}
               onNotify={pushToast}
             />
+            </details></>
           )}
           {activeModule === 'audit' && <AuthorizationAuditTab />}
           {activeModule === 'benchmark' && <BenchmarkTab />}

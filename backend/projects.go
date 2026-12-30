@@ -104,6 +104,9 @@ func (a api) create(c *gin.Context) {
 	if failed(c, q.AddMember(ctx, db.AddMemberParams{ProjectID: id, UserID: user(c).ID})) {
 		return
 	}
+	if _, err = tx.ExecContext(ctx, `UPDATE projects SET owner_id=$1 WHERE id=$2`, user(c).ID, id); failed(c, err) {
+		return
+	}
 	if hasRichMeta {
 		clauseDetail := scope
 		if clauseDetail == "" {
@@ -186,9 +189,17 @@ func (a api) invite(c *gin.Context) {
 	if failed(c, err) {
 		return
 	}
-	err = a.q.AddMember(ctx, db.AddMemberParams{ProjectID: project(c).ID, UserID: id})
-	if duplicate(err) {
+	var member bool
+	if failed(c, a.pool.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE project_id=$1 AND user_id=$2)`, project(c).ID, id).Scan(&member)) {
+		return
+	}
+	if member {
 		fail(c, 409, "Freelancer sudah menjadi anggota.")
+		return
+	}
+	_, err = a.pool.ExecContext(ctx, `INSERT INTO project_applications(project_id,freelancer_id,state) VALUES($1,$2,'invited')`, project(c).ID, id)
+	if duplicate(err) {
+		fail(c, 409, "Undangan atau lamaran sudah ada.")
 		return
 	}
 	if !failed(c, err) {

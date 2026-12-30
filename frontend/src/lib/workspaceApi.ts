@@ -192,6 +192,7 @@ function useInvalidateProjects() {
     void qc.invalidateQueries({ queryKey: ['api', 'projects'] })
     void qc.invalidateQueries({ queryKey: ['api', 'open-projects'] })
     void qc.invalidateQueries({ queryKey: ['api', 'freelancers'] })
+    void qc.invalidateQueries({ queryKey: ['api', 'milestone-history'] })
   }
 }
 
@@ -273,7 +274,7 @@ export function useSubmitMilestoneProof() {
       evidenceUrl: string
       evidenceNote?: string
     }) =>
-      sendJson<{ id: number; status: string }>(
+      sendJson<{ id: number; status: string; checkpoint_status?: string }>(
         'POST',
         `/api/projects/${projectId}/milestones/${milestoneId}/proof`,
         { evidence_url: evidenceUrl, evidence_note: evidenceNote ?? '' },

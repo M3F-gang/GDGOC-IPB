@@ -549,6 +549,16 @@
   gap: 18px;
 }
 
+.tbc-content > * {
+  min-width: 0;
+}
+
+.tbc-citation {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
 /* Dashboard view (Beranda / Proyek Saya) */
 .tbc-dash {
   display: grid;
