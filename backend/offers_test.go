@@ -105,11 +105,11 @@ func TestProjectPdfInline(t *testing.T) {
 			"agreement_version", "approved_addon_value", "offer_version", "offer_status", "created_at",
 		}).AddRow("Company Profile", "5 halaman", 2000000, "20 Jan 2027", 2, 0, "v1.1", 500000, 2, "Disetujui sebagian", now))
 	mock.ExpectQuery("SELECT u.role, u.name").WithArgs(int64(3)).
-		WillReturnRows(sqlmock.NewRows([]string{"role", "name", "display_name"}).AddRow(customerRole, "Rina", ""))
+		WillReturnRows(sqlmock.NewRows([]string{"role", "name", "display_name", "wallet_address"}).AddRow(customerRole, "Rina", "", ""))
 	mock.ExpectQuery("SELECT id, code, title, detail FROM project_clauses").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "code", "title", "detail"}))
 	mock.ExpectQuery("SELECT id, title, deliverable").WithArgs(int64(3)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "title", "deliverable", "criteria", "amount", "due_date", "status", "evidence_url", "evidence_note", "client_feedback"}))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "title", "deliverable", "criteria", "amount", "due_date", "status", "evidence_url", "evidence_note", "client_feedback", "tx_hash", "wallet_address", "chain_id", "tx_verified_at"}))
 	mock.ExpectQuery("SELECT id, version, actor, action, created_at").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "version", "actor", "action", "created_at"}))
 	mock.ExpectQuery("SELECT id, label, clause_ref, reason, price, selected").WithArgs(int64(3), uint32(2)).

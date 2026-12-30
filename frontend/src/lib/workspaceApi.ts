@@ -26,6 +26,10 @@ export type WorkspaceMilestone = {
   evidence_url: string
   evidence_note: string
   client_feedback: string
+  tx_hash?: string
+  wallet_address?: string
+  chain_id?: number
+  tx_verified_at?: string | null
 }
 
 export type WorkspaceEvent = {
@@ -59,7 +63,9 @@ export type WorkspaceProject = {
   offer_version: number
   offer_status: string
   client_name: string
+  client_wallet?: string
   freelancer_label: string
+  freelancer_wallet?: string
   has_freelancer: boolean
   created_at: string
   clauses: WorkspaceClause[]
@@ -113,7 +119,7 @@ async function parseError(response: Response, fallback: string): Promise<string>
 }
 
 async function sendJson<T>(
-  method: 'POST' | 'PATCH',
+  method: 'POST' | 'PATCH' | 'PUT',
   url: string,
   body?: unknown,
   fallback = 'Permintaan gagal.',
@@ -295,6 +301,70 @@ export function useApproveMilestone() {
         'Gagal menyetujui milestone.',
       ),
     onSuccess: invalidate,
+  })
+}
+
+export type VerifyMilestoneTxPayload = {
+  projectId: number
+  milestoneId: number
+  tx_hash: string
+  wallet_address: string
+  chain_id: number
+  action: 'fund' | 'release'
+}
+
+export type VerifyMilestoneTxResponse = {
+  id: number
+  status: string
+  tx_hash: string
+  wallet_address: string
+  chain_id: number
+  block_number: string
+}
+
+export function useVerifyMilestoneTx() {
+  const invalidate = useInvalidateProjects()
+  return useMutation({
+    mutationFn: ({ projectId, milestoneId, ...body }: VerifyMilestoneTxPayload) =>
+      sendJson<VerifyMilestoneTxResponse>(
+        'POST',
+        `/api/projects/${projectId}/milestones/${milestoneId}/crypto/verify`,
+        body,
+        'Gagal memverifikasi transaksi blockchain ke server.',
+      ),
+    onSuccess: invalidate,
+  })
+}
+
+export function useMyWallet(enabled: boolean) {
+  return useQuery<{ wallet_address: string }>({
+    queryKey: ['api', 'me', 'wallet'],
+    enabled,
+    queryFn: async ({ signal }) => {
+      const res = await fetch('/api/me/wallet', { signal })
+      if (!res.ok) throw new Error(await parseError(res, 'Gagal memuat alamat wallet.'))
+      return res.json()
+    },
+    retry: false,
+    staleTime: 10_000,
+  })
+}
+
+export function useSaveWalletAddress() {
+  const qc = useQueryClient()
+  const invalidate = useInvalidateProjects()
+  return useMutation({
+    mutationFn: (walletAddress: string) =>
+      sendJson<{ wallet_address: string }>(
+        'PUT',
+        '/api/me/wallet',
+        { wallet_address: walletAddress },
+        'Gagal menyimpan alamat wallet.',
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['api', 'me', 'wallet'] })
+      invalidate()
+    },
   })
 }
 
@@ -557,6 +627,8 @@ export function toCustomerProjectState(
     id: String(p.id),
     title: p.name,
     freelancerLabel: p.freelancer_label || 'Belum ditugaskan',
+    freelancerWallet: p.freelancer_wallet || '',
+    clientWallet: p.client_wallet || '',
     agreementVersion: p.agreement_version || 'v1.0',
     baseValue: p.budget,
     approvedAddonValue: p.approved_addon_value ?? 0,
@@ -581,6 +653,10 @@ export function toCustomerProjectState(
       evidenceUrl: m.evidence_url,
       evidenceNote: m.evidence_note,
       clientFeedback: m.client_feedback,
+      txHash: m.tx_hash || '',
+      walletAddress: m.wallet_address || '',
+      chainId: m.chain_id || 0,
+      txVerifiedAt: m.tx_verified_at ?? null,
     })),
     approvals: p.events.map((ev) => ({
       id: String(ev.id),

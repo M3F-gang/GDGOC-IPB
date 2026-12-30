@@ -319,9 +319,15 @@ export default function ChatOfferTab({
 
   const activeHeaderTitle =
     usingLiveChat && activeApiProject ? activeApiProject.name : project.freelancerLabel
+  const liveStatusText =
+    liveMessagesQuery.transportMode === 'realtime'
+      ? 'Realtime'
+      : liveMessagesQuery.transportMode === 'connecting'
+        ? 'Menghubungkan...'
+        : 'Live (polling 2,5 dtk)'
   const activeHeaderSub =
     usingLiveChat && activeApiProject
-      ? `Proyek aktif #${activeApiProject.id} · Terhubung`
+      ? `Proyek aktif #${activeApiProject.id} · ${liveStatusText}`
       : `#${project.id} · Simulasi lokal`
 
   return (
