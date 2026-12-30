@@ -86,16 +86,12 @@ func (a api) create(c *gin.Context) {
 	q := a.q.WithTx(tx)
 	var id int64
 	if hasRichMeta {
-		res, execErr := tx.ExecContext(
+		err = tx.QueryRowContext(
 			ctx,
 			`INSERT INTO projects (name, category, scope, budget, deadline, revision_quota, agreement_version)
-			 VALUES (?, ?, ?, ?, ?, ?, 'v1.0')`,
+			 VALUES ($1, $2, $3, $4, $5, $6, 'v1.0') RETURNING id`,
 			name, category, scope, in.Budget, deadline, quota,
-		)
-		if failed(c, execErr) {
-			return
-		}
-		id, err = res.LastInsertId()
+		).Scan(&id)
 		if failed(c, err) {
 			return
 		}
@@ -108,7 +104,7 @@ func (a api) create(c *gin.Context) {
 	if failed(c, q.AddMember(ctx, db.AddMemberParams{ProjectID: id, UserID: user(c).ID})) {
 		return
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE projects SET owner_id=? WHERE id=?`, user(c).ID, id); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `UPDATE projects SET owner_id=$1 WHERE id=$2`, user(c).ID, id); failed(c, err) {
 		return
 	}
 	if hasRichMeta {
@@ -118,7 +114,7 @@ func (a api) create(c *gin.Context) {
 		}
 		if _, err = tx.ExecContext(
 			ctx,
-			`INSERT INTO project_clauses (project_id, code, title, detail) VALUES (?, 'Klausul 1', 'Ruang lingkup utama', ?)`,
+			`INSERT INTO project_clauses (project_id, code, title, detail) VALUES ($1, 'Klausul 1', 'Ruang lingkup utama', $2)`,
 			id, clauseDetail,
 		); failed(c, err) {
 			return
@@ -126,7 +122,7 @@ func (a api) create(c *gin.Context) {
 		revDetail := fmt.Sprintf("Termasuk maksimal %d putaran revisi minor. Penambahan fitur di luar lingkup memerlukan persetujuan tertulis.", quota)
 		if _, err = tx.ExecContext(
 			ctx,
-			`INSERT INTO project_clauses (project_id, code, title, detail) VALUES (?, 'Klausul 2', 'Batas revisi & tambahan', ?)`,
+			`INSERT INTO project_clauses (project_id, code, title, detail) VALUES ($1, 'Klausul 2', 'Batas revisi & tambahan', $2)`,
 			id, revDetail,
 		); failed(c, err) {
 			return
@@ -136,7 +132,7 @@ func (a api) create(c *gin.Context) {
 		if _, err = tx.ExecContext(
 			ctx,
 			`INSERT INTO project_milestones (project_id, title, deliverable, criteria, amount, due_date, status)
-			 VALUES (?, 'Tahap 1: Desain & Struktur Awal', 'Rancangan tampilan dan struktur halaman utama.', 'Disetujui pelanggan sesuai ruang lingkup.', ?, ?, 'Menunggu pendanaan')`,
+			 VALUES ($1, 'Tahap 1: Desain & Struktur Awal', 'Rancangan tampilan dan struktur halaman utama.', 'Disetujui pelanggan sesuai ruang lingkup.', $2, $3, 'Menunggu pendanaan')`,
 			id, part1, deadline,
 		); failed(c, err) {
 			return
@@ -144,14 +140,14 @@ func (a api) create(c *gin.Context) {
 		if _, err = tx.ExecContext(
 			ctx,
 			`INSERT INTO project_milestones (project_id, title, deliverable, criteria, amount, due_date, status)
-			 VALUES (?, 'Tahap 2: Implementasi & Uji Akhir', 'Hasil akhir responsif dan siap ditinjau.', 'Berfungsi sesuai kriteria kesepakatan.', ?, ?, 'Menunggu pendanaan')`,
+			 VALUES ($1, 'Tahap 2: Implementasi & Uji Akhir', 'Hasil akhir responsif dan siap ditinjau.', 'Berfungsi sesuai kriteria kesepakatan.', $2, $3, 'Menunggu pendanaan')`,
 			id, part2, deadline,
 		); failed(c, err) {
 			return
 		}
 		if _, err = tx.ExecContext(
 			ctx,
-			`INSERT INTO project_events (project_id, version, actor, action) VALUES (?, 'v1.0', 'Klien', 'Draf proyek dibuat dan siap ditinjau freelancer.')`,
+			`INSERT INTO project_events (project_id, version, actor, action) VALUES ($1, 'v1.0', 'Klien', 'Draf proyek dibuat dan siap ditinjau freelancer.')`,
 			id,
 		); failed(c, err) {
 			return
@@ -176,7 +172,7 @@ func (a api) invite(c *gin.Context) {
 	if in.FreelancerID > 0 {
 		err = a.pool.QueryRowContext(
 			ctx,
-			`SELECT u.id FROM users u JOIN freelancer_profiles f ON f.user_id = u.id WHERE u.id = ? AND u.role = 'Freelancer'`,
+			`SELECT u.id FROM users u JOIN freelancer_profiles f ON f.user_id = u.id WHERE u.id = $1 AND u.role = 'Freelancer'`,
 			in.FreelancerID,
 		).Scan(&id)
 	} else if strings.TrimSpace(in.Email) != "" {
@@ -194,14 +190,14 @@ func (a api) invite(c *gin.Context) {
 		return
 	}
 	var member bool
-	if failed(c, a.pool.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE project_id=? AND user_id=?)`, project(c).ID, id).Scan(&member)) {
+	if failed(c, a.pool.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE project_id=$1 AND user_id=$2)`, project(c).ID, id).Scan(&member)) {
 		return
 	}
 	if member {
 		fail(c, 409, "Freelancer sudah menjadi anggota.")
 		return
 	}
-	_, err = a.pool.ExecContext(ctx, `INSERT INTO project_applications(project_id,freelancer_id,state) VALUES(?,?,'invited')`, project(c).ID, id)
+	_, err = a.pool.ExecContext(ctx, `INSERT INTO project_applications(project_id,freelancer_id,state) VALUES($1,$2,'invited')`, project(c).ID, id)
 	if duplicate(err) {
 		fail(c, 409, "Undangan atau lamaran sudah ada.")
 		return
@@ -226,7 +222,7 @@ func (a api) pdf(c *gin.Context) {
 		`SELECT category, scope, budget, deadline, revision_quota, revisions_used,
 		        agreement_version, approved_addon_value, offer_version, offer_status, created_at
 		 FROM projects
-		 WHERE id = ?`,
+		 WHERE id = $1`,
 		base.ID,
 	).Scan(
 		&p.Category, &p.Scope, &p.Budget, &p.Deadline, &p.RevisionQuota, &p.RevisionsUsed,

@@ -13,14 +13,14 @@ func (a api) milestoneHistory(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	var allowed bool
-	if failed(c, a.pool.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM project_milestones m JOIN projects p ON p.id=m.project_id WHERE m.id=? AND m.project_id=? AND (p.owner_id=? OR m.assigned_freelancer_id=?))`, id, project(c).ID, user(c).ID, user(c).ID).Scan(&allowed)) {
+	if failed(c, a.pool.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM project_milestones m JOIN projects p ON p.id=m.project_id WHERE m.id=$1 AND m.project_id=$2 AND (p.owner_id=$3 OR m.assigned_freelancer_id=$4))`, id, project(c).ID, user(c).ID, user(c).ID).Scan(&allowed)) {
 		return
 	}
 	if !allowed {
 		fail(c, 404, "Milestone tidak ditemukan.")
 		return
 	}
-	rows, err := a.pool.QueryContext(ctx, `SELECT id,user_id,evidence_url,evidence_note,created_at FROM milestone_evidence WHERE project_id=? AND milestone_id=? ORDER BY id`, project(c).ID, id)
+	rows, err := a.pool.QueryContext(ctx, `SELECT id,user_id,evidence_url,evidence_note,created_at FROM milestone_evidence WHERE project_id=$1 AND milestone_id=$2 ORDER BY id`, project(c).ID, id)
 	if failed(c, err) {
 		return
 	}
@@ -41,7 +41,7 @@ func (a api) milestoneHistory(c *gin.Context) {
 	if failed(c, err) {
 		return
 	}
-	rows, err = a.pool.QueryContext(ctx, `SELECT id,requested_by,note,created_at FROM milestone_revision_requests WHERE project_id=? AND milestone_id=? ORDER BY id`, project(c).ID, id)
+	rows, err = a.pool.QueryContext(ctx, `SELECT id,requested_by,note,created_at FROM milestone_revision_requests WHERE project_id=$1 AND milestone_id=$2 ORDER BY id`, project(c).ID, id)
 	if failed(c, err) {
 		return
 	}

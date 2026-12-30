@@ -31,14 +31,14 @@ type agreement struct {
 
 func loadAgreement(ctx context.Context, r db.DBTX, id, actor int64) (agreement, error) {
 	var g agreement
-	err := r.QueryRowContext(ctx, `SELECT agreement_version,scope,revision_quota,revisions_used FROM projects WHERE id=?`, id).Scan(&g.Version, &g.Scope, &g.Quota, &g.Used)
+	err := r.QueryRowContext(ctx, `SELECT agreement_version,scope,revision_quota,revisions_used FROM projects WHERE id=$1`, id).Scan(&g.Version, &g.Scope, &g.Quota, &g.Used)
 	if err != nil {
 		return g, err
 	}
 	rows, err := r.QueryContext(ctx, `SELECT u.id,u.role,u.name,COALESCE(f.display_name,''),COALESCE(f.rate,0),c.user_id IS NOT NULL
  FROM members m JOIN users u ON m.user_id=u.id LEFT JOIN freelancer_profiles f ON f.user_id=u.id
- LEFT JOIN ai_consents c ON c.project_id=m.project_id AND c.user_id=m.user_id AND c.agreement_version=?
- WHERE m.project_id=?`, g.Version, id)
+ LEFT JOIN ai_consents c ON c.project_id=m.project_id AND c.user_id=m.user_id AND c.agreement_version=$1
+ WHERE m.project_id=$2`, g.Version, id)
 	if err != nil {
 		return g, err
 	}
@@ -107,7 +107,7 @@ func (a api) consent(c *gin.Context) {
 	pid, uid := project(c).ID, user(c).ID
 	ctx := c.Request.Context()
 	if !*in.Accepted {
-		_, err := a.pool.ExecContext(ctx, "DELETE FROM ai_consents WHERE project_id=? AND user_id=?", pid, uid)
+		_, err := a.pool.ExecContext(ctx, "DELETE FROM ai_consents WHERE project_id=$1 AND user_id=$2", pid, uid)
 		if !failed(c, err) {
 			c.Status(204)
 		}
@@ -125,8 +125,8 @@ func (a api) consent(c *gin.Context) {
 		fail(c, 409, "Versi kesepakatan berubah. Muat ulang proyek.")
 		return
 	}
-	_, err = a.pool.ExecContext(ctx, `INSERT INTO ai_consents(project_id,user_id,agreement_version) VALUES (?,?,?)
- ON DUPLICATE KEY UPDATE agreement_version=?`, pid, uid, g.Version, g.Version)
+	_, err = a.pool.ExecContext(ctx, `INSERT INTO ai_consents(project_id,user_id,agreement_version) VALUES ($1,$2,$3)
+ ON CONFLICT (project_id, user_id) DO UPDATE SET agreement_version=EXCLUDED.agreement_version`, pid, uid, g.Version)
 	if !failed(c, err) {
 		c.Status(204)
 	}
@@ -157,7 +157,7 @@ func (a api) enqueue(c *gin.Context) {
 	}
 	defer tx.Rollback()
 	var locked int64
-	if failed(c, tx.QueryRowContext(ctx, "SELECT id FROM projects WHERE id=? FOR UPDATE", pid).Scan(&locked)) {
+	if failed(c, tx.QueryRowContext(ctx, "SELECT id FROM projects WHERE id=$1 FOR UPDATE", pid).Scan(&locked)) {
 		return
 	}
 	g, err := loadAgreement(ctx, tx, pid, uid)
@@ -173,12 +173,12 @@ func (a api) enqueue(c *gin.Context) {
 		return
 	}
 	if in.MessageID != nil {
-		err = tx.QueryRowContext(ctx, "SELECT body FROM messages WHERE project_id=? AND id=? AND sender_id=?", pid, *in.MessageID, g.customer).Scan(&in.Brief)
+		err = tx.QueryRowContext(ctx, "SELECT body FROM messages WHERE project_id=$1 AND id=$2 AND sender_id=$3", pid, *in.MessageID, g.customer).Scan(&in.Brief)
 		if failed(c, err) {
 			return
 		}
 		var id int64
-		err = tx.QueryRowContext(ctx, `SELECT id FROM analyses WHERE project_id=? AND message_id=? AND agreement_version=? AND freelancer_id=? AND state IN ('queued','running') LIMIT 1`, pid, *in.MessageID, g.Version, g.freelancer).Scan(&id)
+		err = tx.QueryRowContext(ctx, `SELECT id FROM analyses WHERE project_id=$1 AND message_id=$2 AND agreement_version=$3 AND freelancer_id=$4 AND state IN ('queued','running') LIMIT 1`, pid, *in.MessageID, g.Version, g.freelancer).Scan(&id)
 		if err == nil {
 			c.JSON(202, gin.H{"id": id})
 			return
@@ -188,12 +188,9 @@ func (a api) enqueue(c *gin.Context) {
 			return
 		}
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO analyses(project_id,message_id,requested_by,freelancer_id,agreement_version,rate_idr,brief,state,available_at)
- VALUES (?,?,?,?,?,?,?,'queued',UTC_TIMESTAMP())`, pid, in.MessageID, uid, g.freelancer, g.Version, g.rate, in.Brief)
-	if failed(c, err) {
-		return
-	}
-	id, err := res.LastInsertId()
+	var id int64
+	err = tx.QueryRowContext(ctx, `INSERT INTO analyses(project_id,message_id,requested_by,freelancer_id,agreement_version,rate_idr,brief,state,available_at)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,'queued',NOW()) RETURNING id`, pid, in.MessageID, uid, g.freelancer, g.Version, g.rate, in.Brief).Scan(&id)
 	if failed(c, err) || failed(c, tx.Commit()) {
 		return
 	}
@@ -209,7 +206,7 @@ type jobState struct {
 	Error     string          `json:"error,omitempty"`
 }
 
-const stateSQL = `SELECT id,message_id,state,progress,IFNULL(recommendation, 'null'),error_message FROM analyses WHERE project_id=?`
+const stateSQL = `SELECT id,message_id,state,progress,COALESCE(recommendation::text, 'null'),error_message FROM analyses WHERE project_id=$1`
 
 func scanJob(row interface{ Scan(...any) error }) (jobState, error) {
 	var j jobState
@@ -224,9 +221,9 @@ func scanJob(row interface{ Scan(...any) error }) (jobState, error) {
 func (a api) analyses(c *gin.Context) {
 	pid := project(c).ID
 	rows, err := a.pool.QueryContext(c.Request.Context(), stateSQL+` AND state!='legacy'
- AND agreement_version=(SELECT agreement_version FROM projects WHERE id=?)
- AND EXISTS(SELECT 1 FROM members WHERE project_id=? AND user_id=analyses.freelancer_id)
- AND (freelancer_id=? OR ?='Pelanggan biasa')
+ AND agreement_version=(SELECT agreement_version FROM projects WHERE id=$2)
+ AND EXISTS(SELECT 1 FROM members WHERE project_id=$3 AND user_id=analyses.freelancer_id)
+ AND (freelancer_id=$4 OR $5='Pelanggan biasa')
  AND NOT EXISTS(SELECT 1 FROM analyses newer WHERE newer.project_id=analyses.project_id AND newer.message_id=analyses.message_id AND newer.id>analyses.id AND newer.agreement_version=analyses.agreement_version)
  ORDER BY id DESC`, pid, pid, pid, user(c).ID, user(c).Role)
 	if failed(c, err) {
@@ -261,10 +258,10 @@ func (a api) readJob(c *gin.Context, stream bool) {
 	token, _ := c.Cookie(cookie)
 	last := -1
 	for {
-		j, err := scanJob(a.pool.QueryRowContext(ctx, stateSQL+` AND id=? AND state!='legacy'
-   AND EXISTS(SELECT 1 FROM members m JOIN sessions s ON m.user_id=s.user_id WHERE m.project_id=analyses.project_id AND m.user_id=? AND s.digest=? AND s.expires_at>UTC_TIMESTAMP())
+		j, err := scanJob(a.pool.QueryRowContext(ctx, stateSQL+` AND id=$2 AND state!='legacy'
+   AND EXISTS(SELECT 1 FROM members m JOIN sessions s ON m.user_id=s.user_id WHERE m.project_id=analyses.project_id AND m.user_id=$3 AND s.digest=$4 AND s.expires_at>NOW())
    AND EXISTS(SELECT 1 FROM members m WHERE m.project_id=analyses.project_id AND m.user_id=analyses.freelancer_id)
-   AND (freelancer_id=? OR ?='Pelanggan biasa')`, project(c).ID, id, user(c).ID, digest(token), user(c).ID, user(c).Role))
+   AND (freelancer_id=$5 OR $6='Pelanggan biasa')`, project(c).ID, id, user(c).ID, digest(token), user(c).ID, user(c).Role))
 		if err != nil {
 			if !c.Writer.Written() {
 				failed(c, err)

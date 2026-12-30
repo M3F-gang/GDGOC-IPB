@@ -36,9 +36,9 @@ func TestOfferPermissionsAndFlow(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"assigned"}).AddRow(true))
 	mock.ExpectQuery("SELECT MIN").WithArgs(int64(3), uint32(1)).
 		WillReturnRows(sqlmock.NewRows([]string{"creator"}).AddRow(nil))
-	mock.ExpectExec("INSERT INTO project_offer_items").
+	mock.ExpectQuery("INSERT INTO project_offer_items").
 		WithArgs(int64(3), "Dashboard Admin", "Klausul 2", "Diluar lingkup awal", uint32(500000), int64(7), uint32(1)).
-		WillReturnResult(sqlmock.NewResult(11, 1))
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(11))
 	mock.ExpectExec("UPDATE projects SET offer_version").WithArgs(uint32(1), int64(3)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO project_events").
@@ -71,7 +71,7 @@ func TestOfferPermissionsAndFlow(t *testing.T) {
 			AddRow(1, "Menunggu persetujuan Anda", 0, "20 Jan 2027"))
 	mock.ExpectQuery("SELECT state FROM project_agreements").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"state"}).AddRow("active"))
-	mock.ExpectQuery("SELECT id,label,clause_ref,reason,price,selected,created_by FROM project_offer_items").WithArgs(int64(3), uint32(1)).
+	mock.ExpectQuery("SELECT id, label, clause_ref, reason, price, selected, created_by FROM project_offer_items").WithArgs(int64(3), uint32(1)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "label", "clause_ref", "reason", "price", "selected", "created_by"}).
 			AddRow(11, "Dashboard Admin", "Klausul 2", "Tambahan", 500000, true, 7).
 			AddRow(12, "Pembayaran Online", "Klausul 2", "Tambahan", 750000, false, 7))

@@ -7,7 +7,7 @@ import (
 )
 
 func (a api) myApplications(c *gin.Context) {
-	rows, err := a.pool.QueryContext(c.Request.Context(), `SELECT p.id,p.name,pa.state FROM project_applications pa JOIN projects p ON p.id=pa.project_id WHERE pa.freelancer_id=? ORDER BY pa.updated_at DESC`, user(c).ID)
+	rows, err := a.pool.QueryContext(c.Request.Context(), `SELECT p.id,p.name,pa.state FROM project_applications pa JOIN projects p ON p.id=pa.project_id WHERE pa.freelancer_id=$1 ORDER BY pa.updated_at DESC`, user(c).ID)
 	if failed(c, err) {
 		return
 	}
@@ -31,7 +31,7 @@ func (a api) acceptInvitation(c *gin.Context) {
 		fail(c, 400, "ID proyek tidak valid.")
 		return
 	}
-	res, err := a.pool.ExecContext(c.Request.Context(), `UPDATE project_applications SET state='accepted_invitation' WHERE project_id=? AND freelancer_id=? AND state='invited'`, id, user(c).ID)
+	res, err := a.pool.ExecContext(c.Request.Context(), `UPDATE project_applications SET state='accepted_invitation', updated_at=NOW() WHERE project_id=$1 AND freelancer_id=$2 AND state='invited'`, id, user(c).ID)
 	if failed(c, err) {
 		return
 	}
@@ -46,7 +46,7 @@ func (a api) acceptInvitation(c *gin.Context) {
 	c.Status(204)
 }
 func (a api) projectApplications(c *gin.Context) {
-	rows, err := a.pool.QueryContext(c.Request.Context(), `SELECT u.id,u.name,pa.state FROM project_applications pa JOIN users u ON u.id=pa.freelancer_id WHERE pa.project_id=? ORDER BY pa.updated_at DESC`, project(c).ID)
+	rows, err := a.pool.QueryContext(c.Request.Context(), `SELECT u.id,u.name,pa.state FROM project_applications pa JOIN users u ON u.id=pa.freelancer_id WHERE pa.project_id=$1 ORDER BY pa.updated_at DESC`, project(c).ID)
 	if failed(c, err) {
 		return
 	}
@@ -80,17 +80,17 @@ func (a api) selectApplicant(c *gin.Context) {
 		return
 	}
 	var state string
-	if failed(c, tx.QueryRowContext(ctx, `SELECT state FROM project_applications WHERE project_id=? AND freelancer_id=? FOR UPDATE`, project(c).ID, id).Scan(&state)) {
+	if failed(c, tx.QueryRowContext(ctx, `SELECT state FROM project_applications WHERE project_id=$1 AND freelancer_id=$2 FOR UPDATE`, project(c).ID, id).Scan(&state)) {
 		return
 	}
 	if state != "applied" && state != "accepted_invitation" {
 		fail(c, 409, "Freelancer belum melamar atau menerima undangan.")
 		return
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO members(project_id,user_id) VALUES(?,?)`, project(c).ID, id); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO members(project_id,user_id) VALUES($1,$2)`, project(c).ID, id); failed(c, err) {
 		return
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE project_applications SET state='selected' WHERE project_id=? AND freelancer_id=?`, project(c).ID, id); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `UPDATE project_applications SET state='selected', updated_at=NOW() WHERE project_id=$1 AND freelancer_id=$2`, project(c).ID, id); failed(c, err) {
 		return
 	}
 	if !failed(c, tx.Commit()) {

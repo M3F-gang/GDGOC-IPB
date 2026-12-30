@@ -31,7 +31,7 @@ type governanceMilestone struct {
 
 func (a api) ownerOnly(c *gin.Context) {
 	var owner sql.NullInt64
-	if failed(c, a.pool.QueryRowContext(c.Request.Context(), `SELECT owner_id FROM projects WHERE id=?`, project(c).ID).Scan(&owner)) {
+	if failed(c, a.pool.QueryRowContext(c.Request.Context(), `SELECT owner_id FROM projects WHERE id=$1`, project(c).ID).Scan(&owner)) {
 		return
 	}
 	if !owner.Valid || owner.Int64 != user(c).ID {
@@ -41,7 +41,7 @@ func (a api) ownerOnly(c *gin.Context) {
 
 func requireOwner(c *gin.Context, tx *sql.Tx) bool {
 	var owner sql.NullInt64
-	if failed(c, tx.QueryRowContext(c.Request.Context(), `SELECT owner_id FROM projects WHERE id=? FOR UPDATE`, project(c).ID).Scan(&owner)) {
+	if failed(c, tx.QueryRowContext(c.Request.Context(), `SELECT owner_id FROM projects WHERE id=$1 FOR UPDATE`, project(c).ID).Scan(&owner)) {
 		return false
 	}
 	if !owner.Valid || owner.Int64 != user(c).ID {
@@ -73,7 +73,7 @@ func (a api) assignMilestone(c *gin.Context) {
 		return
 	}
 	var ok bool
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members m JOIN users u ON u.id=m.user_id WHERE m.project_id=? AND m.user_id=? AND u.role='Freelancer')`, project(c).ID, in.FreelancerID).Scan(&ok)
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members m JOIN users u ON u.id=m.user_id WHERE m.project_id=$1 AND m.user_id=$2 AND u.role='Freelancer')`, project(c).ID, in.FreelancerID).Scan(&ok)
 	if failed(c, err) {
 		return
 	}
@@ -83,7 +83,7 @@ func (a api) assignMilestone(c *gin.Context) {
 	}
 	var status string
 	var existing sql.NullInt64
-	err = tx.QueryRowContext(ctx, `SELECT status,assigned_freelancer_id FROM project_milestones WHERE project_id=? AND id=? FOR UPDATE`, project(c).ID, milestone).Scan(&status, &existing)
+	err = tx.QueryRowContext(ctx, `SELECT status,assigned_freelancer_id FROM project_milestones WHERE project_id=$1 AND id=$2 FOR UPDATE`, project(c).ID, milestone).Scan(&status, &existing)
 	if failed(c, err) {
 		return
 	}
@@ -97,11 +97,11 @@ func (a api) assignMilestone(c *gin.Context) {
 		}
 		return
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE project_milestones SET assigned_freelancer_id=? WHERE id=? AND project_id=?`, in.FreelancerID, milestone, project(c).ID)
+	_, err = tx.ExecContext(ctx, `UPDATE project_milestones SET assigned_freelancer_id=$1 WHERE id=$2 AND project_id=$3`, in.FreelancerID, milestone, project(c).ID)
 	if failed(c, err) {
 		return
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE project_agreements SET state='superseded' WHERE project_id=? AND state IN ('pending','active')`, project(c).ID)
+	_, err = tx.ExecContext(ctx, `UPDATE project_agreements SET state='superseded' WHERE project_id=$1 AND state IN ('pending','active')`, project(c).ID)
 	if failed(c, err) || failed(c, tx.Commit()) {
 		return
 	}
@@ -110,12 +110,12 @@ func (a api) assignMilestone(c *gin.Context) {
 
 func buildAgreementSnapshot(ctx context.Context, tx *sql.Tx, pid int64) (agreementSnapshot, error) {
 	var s agreementSnapshot
-	err := tx.QueryRowContext(ctx, `SELECT id,name,scope,budget,approved_addon_value,deadline,revision_quota FROM projects WHERE id=?`, pid).Scan(&s.ProjectID, &s.Name, &s.Scope, &s.Budget, &s.ApprovedAddon, &s.Deadline, &s.RevisionQuota)
+	err := tx.QueryRowContext(ctx, `SELECT id,name,scope,budget,approved_addon_value,deadline,revision_quota FROM projects WHERE id=$1`, pid).Scan(&s.ProjectID, &s.Name, &s.Scope, &s.Budget, &s.ApprovedAddon, &s.Deadline, &s.RevisionQuota)
 	if err != nil {
 		return s, err
 	}
 	s.Clauses = []workspaceClause{}
-	rows, err := tx.QueryContext(ctx, `SELECT id,code,title,detail FROM project_clauses WHERE project_id=? ORDER BY id`, pid)
+	rows, err := tx.QueryContext(ctx, `SELECT id,code,title,detail FROM project_clauses WHERE project_id=$1 ORDER BY id`, pid)
 	if err != nil {
 		return s, err
 	}
@@ -133,7 +133,7 @@ func buildAgreementSnapshot(ctx context.Context, tx *sql.Tx, pid int64) (agreeme
 		return s, err
 	}
 	s.Milestones = []governanceMilestone{}
-	rows, err = tx.QueryContext(ctx, `SELECT id,title,deliverable,criteria,amount,assigned_freelancer_id FROM project_milestones WHERE project_id=? ORDER BY id`, pid)
+	rows, err = tx.QueryContext(ctx, `SELECT id,title,deliverable,criteria,amount,assigned_freelancer_id FROM project_milestones WHERE project_id=$1 ORDER BY id`, pid)
 	if err != nil {
 		return s, err
 	}
@@ -183,17 +183,14 @@ func (a api) createAgreementVersion(c *gin.Context) {
 		return
 	}
 	var version int
-	if failed(c, tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(version_number),0)+1 FROM project_agreements WHERE project_id=?`, project(c).ID).Scan(&version)) {
+	if failed(c, tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(version_number),0)+1 FROM project_agreements WHERE project_id=$1`, project(c).ID).Scan(&version)) {
 		return
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE project_agreements SET state='superseded' WHERE project_id=? AND state IN ('pending','active')`, project(c).ID); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `UPDATE project_agreements SET state='superseded' WHERE project_id=$1 AND state IN ('pending','active')`, project(c).ID); failed(c, err) {
 		return
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO project_agreements(project_id,version_number,snapshot,created_by) VALUES(?,?,?,?)`, project(c).ID, version, string(data), user(c).ID)
-	if failed(c, err) {
-		return
-	}
-	id, err := res.LastInsertId()
+	var id int64
+	err = tx.QueryRowContext(ctx, `INSERT INTO project_agreements(project_id,version_number,snapshot,created_by) VALUES($1,$2,$3,$4) RETURNING id`, project(c).ID, version, string(data), user(c).ID).Scan(&id)
 	if failed(c, err) || failed(c, tx.Commit()) {
 		return
 	}
@@ -201,7 +198,7 @@ func (a api) createAgreementVersion(c *gin.Context) {
 }
 
 func (a api) agreementVersions(c *gin.Context) {
-	rows, err := a.pool.QueryContext(c.Request.Context(), `SELECT id,version_number,state,snapshot,created_at FROM project_agreements WHERE project_id=? ORDER BY version_number DESC LIMIT 100`, project(c).ID)
+	rows, err := a.pool.QueryContext(c.Request.Context(), `SELECT id,version_number,state,snapshot,created_at FROM project_agreements WHERE project_id=$1 ORDER BY version_number DESC LIMIT 100`, project(c).ID)
 	if failed(c, err) {
 		return
 	}
@@ -225,7 +222,7 @@ func (a api) agreementVersions(c *gin.Context) {
 		return
 	}
 	rows.Close()
-	signed, err := a.pool.QueryContext(c.Request.Context(), `SELECT s.agreement_id,s.user_id,s.signed_at FROM agreement_signatures s JOIN project_agreements a ON a.id=s.agreement_id WHERE a.project_id=? ORDER BY s.signed_at,s.user_id`, project(c).ID)
+	signed, err := a.pool.QueryContext(c.Request.Context(), `SELECT s.agreement_id,s.user_id,s.signed_at FROM agreement_signatures s JOIN project_agreements a ON a.id=s.agreement_id WHERE a.project_id=$1 ORDER BY s.signed_at,s.user_id`, project(c).ID)
 	if failed(c, err) {
 		return
 	}
@@ -246,7 +243,7 @@ func (a api) agreementVersions(c *gin.Context) {
 }
 
 func (a api) projectParticipants(c *gin.Context) {
-	rows, err := a.pool.QueryContext(c.Request.Context(), `SELECT u.id,u.name,u.role,p.owner_id=u.id FROM members m JOIN users u ON u.id=m.user_id JOIN projects p ON p.id=m.project_id WHERE m.project_id=? ORDER BY u.id`, project(c).ID)
+	rows, err := a.pool.QueryContext(c.Request.Context(), `SELECT u.id,u.name,u.role,p.owner_id=u.id FROM members m JOIN users u ON u.id=m.user_id JOIN projects p ON p.id=m.project_id WHERE m.project_id=$1 ORDER BY u.id`, project(c).ID)
 	if failed(c, err) {
 		return
 	}
@@ -284,7 +281,7 @@ func (a api) acceptAgreement(c *gin.Context) {
 	}
 	var state string
 	var raw []byte
-	if failed(c, tx.QueryRowContext(ctx, `SELECT state,snapshot FROM project_agreements WHERE id=? AND project_id=? FOR UPDATE`, id, project(c).ID).Scan(&state, &raw)) {
+	if failed(c, tx.QueryRowContext(ctx, `SELECT state,snapshot FROM project_agreements WHERE id=$1 AND project_id=$2 FOR UPDATE`, id, project(c).ID).Scan(&state, &raw)) {
 		return
 	}
 	if state != "pending" {
@@ -306,10 +303,10 @@ func (a api) acceptAgreement(c *gin.Context) {
 		fail(c, 403, "Anda bukan pihak yang diminta menyetujui versi ini.")
 		return
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT IGNORE INTO agreement_signatures(agreement_id,user_id) VALUES(?,?)`, id, user(c).ID); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO agreement_signatures(agreement_id,user_id) VALUES($1,$2) ON CONFLICT (agreement_id, user_id) DO NOTHING`, id, user(c).ID); failed(c, err) {
 		return
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT user_id FROM agreement_signatures WHERE agreement_id=?`, id)
+	rows, err := tx.QueryContext(ctx, `SELECT user_id FROM agreement_signatures WHERE agreement_id=$1`, id)
 	if failed(c, err) {
 		return
 	}
@@ -328,7 +325,7 @@ func (a api) acceptAgreement(c *gin.Context) {
 		return
 	}
 	if len(required) == 0 {
-		if _, err = tx.ExecContext(ctx, `UPDATE project_agreements SET state='active' WHERE id=? AND state='pending'`, id); failed(c, err) {
+		if _, err = tx.ExecContext(ctx, `UPDATE project_agreements SET state='active' WHERE id=$1 AND state='pending'`, id); failed(c, err) {
 			return
 		}
 		state = "active"
@@ -340,7 +337,7 @@ func (a api) acceptAgreement(c *gin.Context) {
 
 func activeAgreementForProject(ctx context.Context, tx *sql.Tx, pid int64) error {
 	var state string
-	err := tx.QueryRowContext(ctx, `SELECT state FROM project_agreements WHERE project_id=? ORDER BY version_number DESC LIMIT 1`, pid).Scan(&state)
+	err := tx.QueryRowContext(ctx, `SELECT state FROM project_agreements WHERE project_id=$1 ORDER BY version_number DESC LIMIT 1`, pid).Scan(&state)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && state != "active" {
 		return errAgreementPending
 	}

@@ -1,5 +1,6 @@
 -- +goose Up
 ALTER TABLE repository_checkpoints
- ADD COLUMN files_json LONGTEXT NULL;
+  ADD COLUMN files_json TEXT NULL;
+
 -- +goose Down
-ALTER TABLE repository_checkpoints DROP COLUMN files_json;
+ALTER TABLE repository_checkpoints DROP COLUMN IF EXISTS files_json;

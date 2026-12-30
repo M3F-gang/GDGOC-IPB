@@ -39,10 +39,10 @@ func TestUpdateAgreementAndPermissions(t *testing.T) {
 	session := expectAccount(mock, customerRole)
 	mock.ExpectQuery("name: ProjectFor").WithArgs(int64(3), int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
-	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\?").WithArgs(int64(3)).
+	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\$1").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"owner_id"}).AddRow(7))
 	mock.ExpectBegin()
-	mock.ExpectQuery("FROM projects WHERE id = \\? FOR UPDATE").WithArgs(int64(3)).
+	mock.ExpectQuery("FROM projects WHERE id = \\$1 FOR UPDATE").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"category", "scope", "budget", "deadline", "revision_quota", "revisions_used", "agreement_version",
 		}).AddRow("Company Profile", "5 halaman", 2000000, "14 Hari", 2, 1, "v1.0"))
@@ -72,7 +72,7 @@ func TestUpdateAgreementAndPermissions(t *testing.T) {
 	session = expectAccount(mock, customerRole)
 	mock.ExpectQuery("name: ProjectFor").WithArgs(int64(3), int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
-	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\?").WithArgs(int64(3)).
+	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\$1").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"owner_id"}).AddRow(7))
 	request(t, h, "PATCH", "/api/projects/3/agreement", `{}`, session, 400)
 }
@@ -84,14 +84,14 @@ func TestMilestoneCRUD(t *testing.T) {
 	session := expectAccount(mock, customerRole)
 	mock.ExpectQuery("name: ProjectFor").WithArgs(int64(3), int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
-	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\?").WithArgs(int64(3)).
+	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\$1").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"owner_id"}).AddRow(7))
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT agreement_version FROM projects").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"agreement_version"}).AddRow("v1.0"))
-	mock.ExpectExec("INSERT INTO project_milestones").
+	mock.ExpectQuery("INSERT INTO project_milestones").
 		WithArgs(int64(3), "Desain UI", "Figma 5 halaman", "Responsif", uint32(1000000), "7 Hari").
-		WillReturnResult(sqlmock.NewResult(15, 1))
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(15))
 	mock.ExpectExec("INSERT INTO project_events").
 		WithArgs(int64(3), "v1.0", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(1, 1))
@@ -112,7 +112,7 @@ func TestMilestoneCRUD(t *testing.T) {
 	session = expectAccount(mock, customerRole)
 	mock.ExpectQuery("name: ProjectFor").WithArgs(int64(3), int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
-	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\?").WithArgs(int64(3)).
+	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\$1").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"owner_id"}).AddRow(7))
 	mock.ExpectBegin()
 	mock.ExpectQuery("FROM project_milestones m").WithArgs(int64(15), int64(3)).
@@ -126,7 +126,7 @@ func TestMilestoneCRUD(t *testing.T) {
 	session = expectAccount(mock, customerRole)
 	mock.ExpectQuery("name: ProjectFor").WithArgs(int64(3), int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
-	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\?").WithArgs(int64(3)).
+	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\$1").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"owner_id"}).AddRow(7))
 	mock.ExpectBegin()
 	mock.ExpectQuery("FROM project_milestones m").WithArgs(int64(15), int64(3)).
@@ -141,7 +141,7 @@ func TestMilestoneCRUD(t *testing.T) {
 	session = expectAccount(mock, customerRole)
 	mock.ExpectQuery("name: ProjectFor").WithArgs(int64(3), int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
-	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\?").WithArgs(int64(3)).
+	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\$1").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"owner_id"}).AddRow(7))
 	mock.ExpectBegin()
 	mock.ExpectQuery("FROM project_milestones m").WithArgs(int64(16), int64(3)).

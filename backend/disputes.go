@@ -47,11 +47,11 @@ func (a api) getDispute(c *gin.Context) {
 	ctx := c.Request.Context()
 	var pid, mid int64
 	var reason, state string
-	if failed(c, a.pool.QueryRowContext(ctx, `SELECT project_id,milestone_id,reason,state FROM project_disputes WHERE id=?`, id).Scan(&pid, &mid, &reason, &state)) {
+	if failed(c, a.pool.QueryRowContext(ctx, `SELECT project_id,milestone_id,reason,state FROM project_disputes WHERE id=$1`, id).Scan(&pid, &mid, &reason, &state)) {
 		return
 	}
 	evidence := []gin.H{}
-	rows, err := a.pool.QueryContext(ctx, `SELECT id,user_id,evidence_url,evidence_note,created_at FROM milestone_evidence WHERE project_id=? AND milestone_id=? ORDER BY id`, pid, mid)
+	rows, err := a.pool.QueryContext(ctx, `SELECT id,user_id,evidence_url,evidence_note,created_at FROM milestone_evidence WHERE project_id=$1 AND milestone_id=$2 ORDER BY id`, pid, mid)
 	if failed(c, err) {
 		return
 	}
@@ -72,7 +72,7 @@ func (a api) getDispute(c *gin.Context) {
 		return
 	}
 	agreements := []gin.H{}
-	rows, err = a.pool.QueryContext(ctx, `SELECT id,version_number,state,snapshot FROM project_agreements WHERE project_id=? ORDER BY version_number DESC LIMIT 100`, pid)
+	rows, err = a.pool.QueryContext(ctx, `SELECT id,version_number,state,snapshot FROM project_agreements WHERE project_id=$1 ORDER BY version_number DESC LIMIT 100`, pid)
 	if failed(c, err) {
 		return
 	}
@@ -93,7 +93,7 @@ func (a api) getDispute(c *gin.Context) {
 		return
 	}
 	revisions := []gin.H{}
-	rows, err = a.pool.QueryContext(ctx, `SELECT id,requested_by,note,created_at FROM milestone_revision_requests WHERE project_id=? AND milestone_id=? ORDER BY id`, pid, mid)
+	rows, err = a.pool.QueryContext(ctx, `SELECT id,requested_by,note,created_at FROM milestone_revision_requests WHERE project_id=$1 AND milestone_id=$2 ORDER BY id`, pid, mid)
 	if failed(c, err) {
 		return
 	}
@@ -113,7 +113,7 @@ func (a api) getDispute(c *gin.Context) {
 	if failed(c, err) {
 		return
 	}
-	rows, err = a.pool.QueryContext(ctx, `SELECT e.id,e.actor_id,e.action,e.note,e.created_at FROM dispute_events e WHERE e.dispute_id=? ORDER BY e.id`, id)
+	rows, err = a.pool.QueryContext(ctx, `SELECT e.id,e.actor_id,e.action,e.note,e.created_at FROM dispute_events e WHERE e.dispute_id=$1 ORDER BY e.id`, id)
 	if failed(c, err) {
 		return
 	}
@@ -144,7 +144,7 @@ func (a api) claimDispute(c *gin.Context) {
 		return
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE project_disputes SET state='in_review',assigned_admin=? WHERE id=? AND state='open'`, user(c).ID, id)
+	res, err := tx.ExecContext(ctx, `UPDATE project_disputes SET state='in_review',assigned_admin=$1 WHERE id=$2 AND state='open'`, user(c).ID, id)
 	if failed(c, err) {
 		return
 	}
@@ -156,7 +156,7 @@ func (a api) claimDispute(c *gin.Context) {
 		fail(c, 409, "Sengketa tidak lagi tersedia untuk diambil.")
 		return
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO dispute_events(dispute_id,actor_id,action) VALUES(?,?,'claimed')`, id, user(c).ID); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO dispute_events(dispute_id,actor_id,action) VALUES($1,$2,'claimed')`, id, user(c).ID); failed(c, err) {
 		return
 	}
 	if !failed(c, tx.Commit()) {
@@ -190,7 +190,7 @@ func (a api) resolveDispute(c *gin.Context) {
 	var pid, mid int64
 	var state string
 	var assignee sql.NullInt64
-	if failed(c, tx.QueryRowContext(ctx, `SELECT project_id,milestone_id,state,assigned_admin FROM project_disputes WHERE id=? FOR UPDATE`, id).Scan(&pid, &mid, &state, &assignee)) {
+	if failed(c, tx.QueryRowContext(ctx, `SELECT project_id,milestone_id,state,assigned_admin FROM project_disputes WHERE id=$1 FOR UPDATE`, id).Scan(&pid, &mid, &state, &assignee)) {
 		return
 	}
 	if state != "in_review" || !assignee.Valid || assignee.Int64 != user(c).ID {
@@ -201,7 +201,7 @@ func (a api) resolveDispute(c *gin.Context) {
 	if in.Outcome == "revision" {
 		next = "Perlu revisi"
 	}
-	res, err := tx.ExecContext(ctx, `UPDATE project_milestones SET status=? WHERE id=? AND project_id=? AND status='Sengketa terbuka'`, next, mid, pid)
+	res, err := tx.ExecContext(ctx, `UPDATE project_milestones SET status=$1 WHERE id=$2 AND project_id=$3 AND status='Sengketa terbuka'`, next, mid, pid)
 	if failed(c, err) {
 		return
 	}
@@ -213,17 +213,17 @@ func (a api) resolveDispute(c *gin.Context) {
 		fail(c, 409, "Status milestone sudah berubah.")
 		return
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE project_disputes SET state='resolved',decision=?,outcome=?,resolved_at=UTC_TIMESTAMP() WHERE id=?`, in.Decision, in.Outcome, id); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `UPDATE project_disputes SET state='resolved',decision=$1,outcome=$2,resolved_at=NOW() WHERE id=$3`, in.Decision, in.Outcome, id); failed(c, err) {
 		return
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO dispute_events(dispute_id,actor_id,action,note) VALUES(?,?,'resolved',?)`, id, user(c).ID, in.Decision); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO dispute_events(dispute_id,actor_id,action,note) VALUES($1,$2,'resolved',$3)`, id, user(c).ID, in.Decision); failed(c, err) {
 		return
 	}
 	action := "Sengketa ditutup. " + in.Decision
 	if len([]rune(action)) > 600 {
 		action = string([]rune(action)[:600])
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events(project_id,version,actor,action) SELECT id,agreement_version,'Admin',? FROM projects WHERE id=?`, action, pid); failed(c, err) {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO project_events(project_id,version,actor,action) SELECT id,agreement_version,'Admin',$1 FROM projects WHERE id=$2`, action, pid); failed(c, err) {
 		return
 	}
 	if !failed(c, tx.Commit()) {

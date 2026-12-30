@@ -1,21 +1,20 @@
 -- +goose Up
 CREATE TABLE project_repositories (
- project_id BIGINT PRIMARY KEY,
- host VARCHAR(32) NOT NULL,
- path VARCHAR(1024) NOT NULL,
- branch_name VARCHAR(255) NOT NULL,
- FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  project_id BIGINT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  host VARCHAR(32) NOT NULL,
+  path VARCHAR(1024) NOT NULL,
+  branch_name VARCHAR(255) NOT NULL
+);
+
 CREATE TABLE repository_checkpoints (
- id BIGINT AUTO_INCREMENT PRIMARY KEY,
- project_id BIGINT NOT NULL,
- milestone_id BIGINT NULL,
- commit_hash VARCHAR(64) NOT NULL,
- created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
- INDEX (project_id,id),
- FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
- FOREIGN KEY (milestone_id) REFERENCES project_milestones(id) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  id BIGSERIAL PRIMARY KEY,
+  project_id BIGINT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  milestone_id BIGINT NULL REFERENCES project_milestones(id) ON DELETE SET NULL,
+  commit_hash VARCHAR(64) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_repository_checkpoints_project_id ON repository_checkpoints (project_id, id);
+
 -- +goose Down
-DROP TABLE repository_checkpoints;
-DROP TABLE project_repositories;
+DROP TABLE IF EXISTS repository_checkpoints;
+DROP TABLE IF EXISTS project_repositories;
