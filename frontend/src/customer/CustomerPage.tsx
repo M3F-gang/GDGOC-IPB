@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   MessageSquareText,
   RotateCcw,
+  ScanEye,
   Search,
   Star,
   UserCircle2,
@@ -19,6 +20,7 @@ import {
 import { Link } from 'react-router-dom'
 import { useProfile } from '../accounts'
 import { TrustBridgeLogo } from '../components/brand/TrustBridgeLogo'
+import AgreementPanel from '../components/workspace/AgreementPanel'
 import ProjectPdfModal from '../components/workspace/ProjectPdfModal'
 import {
   toCandidateProfile,
@@ -42,7 +44,6 @@ import {
   type FreelancerDirectoryItem,
 } from '../lib/workspaceApi'
 import {
-  answerFromProgressNotes,
   formatRupiah,
   INITIAL_WORKSPACE_STATE,
 } from './data'
@@ -137,6 +138,13 @@ const SECONDARY_NAV: NavEntry[] = [
     icon: MessageSquareText,
   },
   {
+    key: 'pengamat',
+    id: 'pengamat',
+    label: 'Pengamat Klien',
+    subtitle: 'Ringkasan progres repository & milestone dalam bahasa awam.',
+    icon: ScanEye,
+  },
+  {
     key: 'favorit',
     id: 'favorit',
     label: 'Favorit Freelancer',
@@ -179,6 +187,12 @@ function loadReadCounts(): Record<string, number> {
 function formatNowShort(): string {
   const now = new Date()
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+}
+
+function formatShortTime(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
 export default function CustomerPage() {
@@ -238,6 +252,44 @@ export default function CustomerPage() {
   const approveOfferMut = useApproveOffer()
   const rejectOfferMut = useRejectOffer()
   const offerBusy = toggleOfferMut.isPending || approveOfferMut.isPending || rejectOfferMut.isPending
+
+  useEffect(() => {
+    if (!activeApiProjectId) return
+    let cancelled = false
+    const key = String(activeApiProjectId)
+    fetch(`/api/projects/${activeApiProjectId}/repository/observations`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !Array.isArray(data.answers)) return
+        const server: ObserverAnswer[] = data.answers.map(
+          (item: {
+            id: number
+            question: string
+            answer: string
+            citations?: string[]
+            created_at: string
+          }) => ({
+            id: `obs-${item.id}`,
+            question: item.question,
+            answer: item.answer,
+            citations: Array.isArray(item.citations) ? item.citations : [],
+            timestamp: formatShortTime(item.created_at),
+          }),
+        )
+        setObserverByProject((prev) => {
+          const local = prev[key] ?? []
+          const serverIds = new Set(server.map((item) => item.id))
+          return {
+            ...prev,
+            [key]: [...local.filter((item) => !serverIds.has(item.id)), ...server],
+          }
+        })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [activeApiProjectId])
 
   useEffect(() => {
     document.title = 'Workspace Pelanggan | TrustBridge'
@@ -478,22 +530,46 @@ export default function CustomerPage() {
     })
   }
 
-  function handleAskObserver(question: string) {
-    if (!activeProject) return
-    const remaining = Math.max(0, activeProject.revisionQuota - activeProject.revisionsUsed)
-    const reply = answerFromProgressNotes(
+  async function handleAskObserver(question: string) {
+    if (!activeProject || !activeApiProjectId) {
+      throw new Error('Pilih proyek terlebih dahulu.')
+    }
+    const response = await fetch(`/api/projects/${activeApiProjectId}/repository/observe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question }),
+    })
+    const data = await response.json().catch(() => null)
+    if (!response.ok) {
+      throw new Error(data?.error || 'Analisis progres gagal. Coba lagi.')
+    }
+    if (!data?.answer) {
+      throw new Error('Respons analisis tidak valid. Coba lagi.')
+    }
+    const files: { path: string }[] = Array.isArray(data.files) ? data.files : []
+    const changed: { path: string }[] = Array.isArray(data.changed_files) ? data.changed_files : []
+    const changedPaths = Array.from(new Set(changed.map((file) => file.path).filter(Boolean)))
+    const fallbackCitations = [
+      data.commit && `Commit ${data.commit.slice(0, 12)}`,
+      data.previous && `Sebelumnya ${data.previous.slice(0, 12)}`,
+      ...changedPaths.slice(0, 6),
+      changedPaths.length > 6 && `+${changedPaths.length - 6} berkas berubah`,
+      changedPaths.length === 0 && files.length > 0 && `${files.length} berkas diperiksa`,
+    ].filter((item): item is string => Boolean(item))
+    const citations =
+      Array.isArray(data.citations) && data.citations.length > 0
+        ? data.citations
+        : fallbackCitations
+    const entry: ObserverAnswer = {
+      id: data.id ? `obs-${data.id}` : 'obs-' + Date.now(),
       question,
-      activeProject.progressUpdates,
-      activeProject.baseValue,
-      activeProject.approvedAddonValue,
-      remaining,
-    )
+      answer: data.answer,
+      citations,
+      timestamp: formatNowShort(),
+    }
     setObserverByProject((prev) => ({
       ...prev,
-      [activeProject.id]: [
-        { ...reply, id: 'obs-' + Date.now(), timestamp: formatNowShort() },
-        ...(prev[activeProject.id] ?? []),
-      ],
+      [activeProject.id]: [entry, ...(prev[activeProject.id] ?? [])],
     }))
   }
 
@@ -776,29 +852,38 @@ export default function CustomerPage() {
           )}
 
           {activeTab === 'proyek' && (
-            <ProjectApprovalTab
-              key={fallbackProject.id}
-              project={fallbackProject}
-              projects={mappedProjects}
-              rawScope={activeApiProject?.scope}
-              rawDeadline={activeApiProject?.deadline}
-              busyMilestoneId={busyMilestoneId}
-              crudBusy={
-                updateAgreementMut.isPending ||
-                createMilestoneMut.isPending ||
-                updateMilestoneMut.isPending ||
-                deleteMilestoneMut.isPending
-              }
-              onSelectProject={handleSelectProject}
-              onFundMilestone={handleFundMilestone}
-              onApproveMilestone={handleApproveMilestone}
-              onRequestRevision={handleRequestRevision}
-              onRaiseDispute={handleRaiseDispute}
-              onUpdateAgreement={activeApiProjectId ? handleUpdateAgreement : undefined}
-              onCreateMilestone={activeApiProjectId ? handleCreateMilestone : undefined}
-              onUpdateMilestone={activeApiProjectId ? handleUpdateMilestone : undefined}
-              onDeleteMilestone={activeApiProjectId ? handleDeleteMilestone : undefined}
-            />
+            <>
+              <ProjectApprovalTab
+                key={fallbackProject.id}
+                project={fallbackProject}
+                projects={mappedProjects}
+                rawScope={activeApiProject?.scope}
+                rawDeadline={activeApiProject?.deadline}
+                busyMilestoneId={busyMilestoneId}
+                crudBusy={
+                  updateAgreementMut.isPending ||
+                  createMilestoneMut.isPending ||
+                  updateMilestoneMut.isPending ||
+                  deleteMilestoneMut.isPending
+                }
+                onSelectProject={handleSelectProject}
+                onFundMilestone={handleFundMilestone}
+                onApproveMilestone={handleApproveMilestone}
+                onRequestRevision={handleRequestRevision}
+                onRaiseDispute={handleRaiseDispute}
+                onUpdateAgreement={activeApiProjectId ? handleUpdateAgreement : undefined}
+                onCreateMilestone={activeApiProjectId ? handleCreateMilestone : undefined}
+                onUpdateMilestone={activeApiProjectId ? handleUpdateMilestone : undefined}
+                onDeleteMilestone={activeApiProjectId ? handleDeleteMilestone : undefined}
+              />
+              {activeApiProject && account && (
+                <AgreementPanel
+                  projectId={activeApiProject.id}
+                  userId={account.id}
+                  milestones={activeApiProject.milestones}
+                />
+              )}
+            </>
           )}
 
           {activeTab === 'pengamat' && activeProject && (

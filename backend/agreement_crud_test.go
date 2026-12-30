@@ -39,6 +39,8 @@ func TestUpdateAgreementAndPermissions(t *testing.T) {
 	session := expectAccount(mock, customerRole)
 	mock.ExpectQuery("name: ProjectFor").WithArgs(int64(3), int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
+	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\?").WithArgs(int64(3)).
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id"}).AddRow(7))
 	mock.ExpectBegin()
 	mock.ExpectQuery("FROM projects WHERE id = \\? FOR UPDATE").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{
@@ -70,6 +72,8 @@ func TestUpdateAgreementAndPermissions(t *testing.T) {
 	session = expectAccount(mock, customerRole)
 	mock.ExpectQuery("name: ProjectFor").WithArgs(int64(3), int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
+	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\?").WithArgs(int64(3)).
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id"}).AddRow(7))
 	request(t, h, "PATCH", "/api/projects/3/agreement", `{}`, session, 400)
 }
 
@@ -80,6 +84,8 @@ func TestMilestoneCRUD(t *testing.T) {
 	session := expectAccount(mock, customerRole)
 	mock.ExpectQuery("name: ProjectFor").WithArgs(int64(3), int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
+	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\?").WithArgs(int64(3)).
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id"}).AddRow(7))
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT agreement_version FROM projects").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"agreement_version"}).AddRow("v1.0"))
@@ -106,6 +112,8 @@ func TestMilestoneCRUD(t *testing.T) {
 	session = expectAccount(mock, customerRole)
 	mock.ExpectQuery("name: ProjectFor").WithArgs(int64(3), int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
+	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\?").WithArgs(int64(3)).
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id"}).AddRow(7))
 	mock.ExpectBegin()
 	mock.ExpectQuery("FROM project_milestones m").WithArgs(int64(15), int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{
@@ -118,10 +126,14 @@ func TestMilestoneCRUD(t *testing.T) {
 	session = expectAccount(mock, customerRole)
 	mock.ExpectQuery("name: ProjectFor").WithArgs(int64(3), int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
+	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\?").WithArgs(int64(3)).
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id"}).AddRow(7))
 	mock.ExpectBegin()
 	mock.ExpectQuery("FROM project_milestones m").WithArgs(int64(15), int64(3)).
-		WillReturnRows(sqlmock.NewRows([]string{"title", "status", "amount", "agreement_version"}).
-			AddRow("Desain UI", "Didanai (simulasi)", 1000000, "v1.0"))
+		WillReturnRows(sqlmock.NewRows([]string{"title", "status", "amount", "agreement_version", "owner_id", "assigned_freelancer_id"}).
+			AddRow("Desain UI", "Didanai (simulasi)", 1000000, "v1.0", 7, nil))
+	mock.ExpectQuery("SELECT state FROM project_agreements").WithArgs(int64(3)).
+		WillReturnRows(sqlmock.NewRows([]string{"state"}).AddRow("active"))
 	mock.ExpectRollback()
 	request(t, h, "DELETE", "/api/projects/3/milestones/15", "", session, 409)
 
@@ -129,10 +141,14 @@ func TestMilestoneCRUD(t *testing.T) {
 	session = expectAccount(mock, customerRole)
 	mock.ExpectQuery("name: ProjectFor").WithArgs(int64(3), int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
+	mock.ExpectQuery("SELECT owner_id FROM projects WHERE id=\\?").WithArgs(int64(3)).
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id"}).AddRow(7))
 	mock.ExpectBegin()
 	mock.ExpectQuery("FROM project_milestones m").WithArgs(int64(16), int64(3)).
-		WillReturnRows(sqlmock.NewRows([]string{"title", "status", "amount", "agreement_version"}).
-			AddRow("Tahap Opsional", "Menunggu pendanaan", 500000, "v1.0"))
+		WillReturnRows(sqlmock.NewRows([]string{"title", "status", "amount", "agreement_version", "owner_id", "assigned_freelancer_id"}).
+			AddRow("Tahap Opsional", "Menunggu pendanaan", 500000, "v1.0", 7, nil))
+	mock.ExpectQuery("SELECT state FROM project_agreements").WithArgs(int64(3)).
+		WillReturnRows(sqlmock.NewRows([]string{"state"}).AddRow("active"))
 	mock.ExpectExec("DELETE FROM project_milestones").WithArgs(int64(16), int64(3)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO project_events").

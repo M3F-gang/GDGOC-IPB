@@ -13,7 +13,7 @@ func TestListFreelancers(t *testing.T) {
 	session := expectAccount(mock, customerRole)
 	mock.ExpectQuery("SELECT project_id FROM members").WithArgs(int64(10), int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"project_id"}).AddRow(10))
-	mock.ExpectQuery("SELECT m.user_id FROM members").WithArgs(int64(10)).
+	mock.ExpectQuery("SELECT m.user_id FROM members").WithArgs(int64(10), int64(10)).
 		WillReturnRows(sqlmock.NewRows([]string{"user_id"}).AddRow(21))
 	mock.ExpectQuery("FROM freelancer_profiles f").WillReturnRows(
 		sqlmock.NewRows([]string{"user_id", "display_name", "skills", "rate", "description", "portfolio_url"}).
@@ -65,8 +65,10 @@ func TestMilestoneTransitions(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
 	mock.ExpectBegin()
 	mock.ExpectQuery("FROM project_milestones m").WithArgs(int64(9), int64(3)).
-		WillReturnRows(sqlmock.NewRows([]string{"title", "status", "amount", "agreement_version"}).
-			AddRow("Tahap 1", "Menunggu pendanaan", 1000000, "v1.0"))
+		WillReturnRows(sqlmock.NewRows([]string{"title", "status", "amount", "agreement_version", "owner_id", "assigned_freelancer_id"}).
+			AddRow("Tahap 1", "Menunggu pendanaan", 1000000, "v1.0", 7, 8))
+	mock.ExpectQuery("SELECT state FROM project_agreements").WithArgs(int64(3)).
+		WillReturnRows(sqlmock.NewRows([]string{"state"}).AddRow("active"))
 	mock.ExpectExec("UPDATE project_milestones SET status = 'Didanai").WithArgs(int64(9), int64(3)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO project_events").WithArgs(int64(3), "v1.0", "Pendanaan simulasi Rp1.000.000 dicatat untuk Tahap 1.").

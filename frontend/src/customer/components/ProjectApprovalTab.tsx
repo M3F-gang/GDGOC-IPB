@@ -20,6 +20,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { formatRupiah } from '../data'
+import MilestoneHistory from '../../components/workspace/MilestoneHistory'
 import type { CustomerProjectState, Milestone, MilestoneStatus } from '../types'
 
 type Props = {
@@ -789,6 +790,13 @@ export default function ProjectApprovalTab({
                   </div>
                 )}
               </div>
+
+              {Number.isFinite(Number(project.id)) && Number(project.id) > 0 && (
+                <MilestoneHistory
+                  projectId={Number(project.id)}
+                  milestoneId={Number(milestone.id)}
+                />
+              )}
             </div>
 
             <div className="tbc-ms-col">

@@ -75,7 +75,7 @@ export default function ProjectProgressStepper({ project }: { project: CustomerP
   const totalCount = project.milestones.length
 
   return (
-    <section className="tbc-surface tbc-stepper-card" aria-labelledby="stepper-heading">
+    <section className="tbc-surface tbc-stepper-card min-w-0" aria-labelledby="stepper-heading">
       <div className="tbc-stepper-head">
         <div>
           <h2 id="stepper-heading">Tahapan Proyek</h2>

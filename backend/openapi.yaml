@@ -741,7 +741,7 @@
     },
     "/projects/{id}/members": {
       "post": {
-        "summary": "Tambahkan freelancer sebagai pemilik proyek",
+        "summary": "Undang freelancer untuk dipilih setelah menerima undangan",
         "parameters": [
           {
             "name": "id",
@@ -1659,6 +1659,846 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/projects/{id}/repository": {
+      "get": {
+        "summary": "Baca repository dan checkpoint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "connected": {
+                      "type": "boolean"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "branch": {
+                      "type": "string"
+                    },
+                    "consent": {
+                      "type": "boolean",
+                      "description": "Persetujuan pengguna yang meminta"
+                    },
+                    "customer_consent": {
+                      "type": "boolean"
+                    },
+                    "freelancer_consent": {
+                      "type": "boolean"
+                    },
+                    "ready": {
+                      "type": "boolean",
+                      "description": "Kedua pihak sudah menyetujui analisis repository"
+                    },
+                    "files": {
+                      "type": "array",
+                      "description": "Seluruh berkas pada snapshot checkpoint terbaru tanpa isi",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "integer"
+                          },
+                          "binary": {
+                            "type": "boolean"
+                          },
+                          "truncated": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "file_count": {
+                      "type": "integer"
+                    },
+                    "repository_truncated": {
+                      "type": "boolean"
+                    },
+                    "checkpoints": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Akses atau persetujuan diperlukan"
+          },
+          "422": {
+            "description": "Repository tidak dapat diperiksa"
+          }
+        }
+      },
+      "post": {
+        "summary": "Hubungkan repository publik sebagai freelancer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "201": {
+            "description": "Repository terhubung"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Akses atau persetujuan diperlukan"
+          },
+          "422": {
+            "description": "Repository tidak dapat diperiksa"
+          }
+        }
+      }
+    },
+    "/projects/{id}/repository/checkpoints/{checkpoint}/retry": {
+      "post": {
+        "summary": "Ulangi pemeriksaan checkpoint yang gagal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "checkpoint",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Pemeriksaan berhasil"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Akses atau persetujuan diperlukan"
+          },
+          "422": {
+            "description": "Repository tidak dapat diperiksa"
+          }
+        }
+      }
+    },
+    "/projects/{id}/repository/ai-consent": {
+      "put": {
+        "summary": "Simpan persetujuan penggunaan AI untuk repository",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accepted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "accepted"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Persetujuan disimpan"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Akses atau persetujuan diperlukan"
+          },
+          "422": {
+            "description": "Repository tidak dapat diperiksa"
+          }
+        }
+      }
+    },
+    "/projects/{id}/repository/observations": {
+      "get": {
+        "summary": "Riwayat jawaban Pengamat Klien dalam 24 jam terakhir",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "answers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "question": {
+                            "type": "string"
+                          },
+                          "answer": {
+                            "type": "string"
+                          },
+                          "citations": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "commit": {
+                            "type": "string"
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Akses atau persetujuan diperlukan"
+          }
+        }
+      }
+    },
+    "/projects/{id}/repository/observe": {
+      "post": {
+        "summary": "Tanya AI berdasarkan checkpoint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "question": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "question"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "citations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "answer": {
+                      "type": "string"
+                    },
+                    "checkpoint_id": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "previous": {
+                      "type": "string"
+                    },
+                    "commit": {
+                      "type": "string"
+                    },
+                    "files": {
+                      "type": "array",
+                      "description": "Seluruh berkas repository pada checkpoint terbaru",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "changed_files": {
+                      "type": "array",
+                      "description": "Berkas yang berubah dibanding checkpoint sebelumnya",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "file_count": {
+                      "type": "integer"
+                    },
+                    "repository_truncated": {
+                      "type": "boolean"
+                    },
+                    "limitation": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Akses atau persetujuan diperlukan"
+          },
+          "409": {
+            "description": "Kesepakatan atau checkpoint belum siap"
+          },
+          "422": {
+            "description": "Repository tidak dapat diperiksa"
+          },
+          "429": {
+            "description": "Batas penggunaan Gemini tercapai"
+          },
+          "502": {
+            "description": "Respons Gemini tidak dapat diverifikasi atau akses ditolak"
+          },
+          "503": {
+            "description": "AI belum aktif atau Gemini sedang sibuk"
+          },
+          "504": {
+            "description": "Gemini melebihi batas waktu"
+          }
+        }
+      }
+    },
+    "/applications": {
+      "get": {
+        "summary": "Daftar lamaran dan undangan freelancer",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/applications/{id}/accept": {
+      "post": {
+        "summary": "Terima undangan proyek",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/participants": {
+      "get": {
+        "summary": "Daftar pihak dalam proyek",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/applications": {
+      "get": {
+        "summary": "Daftar lamaran dan undangan untuk pemilik proyek",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/applications/{freelancer}/select": {
+      "post": {
+        "summary": "Pilih freelancer yang sudah melamar atau menerima undangan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "freelancer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/agreement-versions": {
+      "get": {
+        "summary": "Baca versi kesepakatan dan persetujuannya",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      },
+      "post": {
+        "summary": "Buat versi kesepakatan untuk persetujuan para pihak",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/agreement-versions/{agreement}/accept": {
+      "post": {
+        "summary": "Setujui versi kesepakatan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "agreement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/milestones/{milestoneId}/assignee": {
+      "put": {
+        "summary": "Tetapkan penanggung jawab milestone",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "milestoneId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "freelancer_id": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "freelancer_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/milestones/{milestoneId}/history": {
+      "get": {
+        "summary": "Baca riwayat bukti dan revisi milestone",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "milestoneId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
+          }
+        }
+      }
+    },
+    "/projects/{id}/offers/history": {
+      "get": {
+        "summary": "Baca keputusan penawaran dan item lama",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil"
+          },
+          "204": {
+            "description": "Berhasil tanpa isi"
+          },
+          "400": {
+            "description": "Data tidak valid"
+          },
+          "403": {
+            "description": "Tidak berwenang"
+          },
+          "409": {
+            "description": "Status tidak sesuai"
           }
         }
       }
