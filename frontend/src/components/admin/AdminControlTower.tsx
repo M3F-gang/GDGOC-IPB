@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react'
 import { AdminSidebar } from '@/components/admin/AdminSidebar'
 import { AdminTopbar } from '@/components/admin/AdminTopbar'
+import { RunLog } from './RunLog'
 import { AiObservabilityTab } from '@/components/admin/AiObservabilityTab'
 import { AuthorizationAuditTab } from '@/components/admin/AuthorizationAuditTab'
 import { BenchmarkTab } from '@/components/admin/BenchmarkTab'
@@ -258,11 +259,11 @@ export function AdminControlTower() {
             />
           )}
           {activeModule === 'ai-observability' && (
-            <AiObservabilityTab
+            <><RunLog/><details className="mt-6"><summary>Contoh analisis simulasi</summary><AiObservabilityTab
               analyses={analyses}
               selectedAnalysisId={inspectedId}
               onInspectAnalysis={handleOpenInspector}
-            />
+            /></details></>
           )}
           {activeModule === 'disputes' && (
             <><LiveDisputes /><details><summary>Contoh tampilan sengketa (data demo)</summary>
@@ -282,7 +283,7 @@ export function AdminControlTower() {
         <footer className="border-t border-[#DCEBF1] px-4 py-3 text-[11px] text-[#4B6584] sm:px-6">
           <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-2">
             <span>TrustBridge • Admin Simulasi</span>
-            <span>Perubahan hanya tersimpan selama sesi ini.</span>
+            <span>Log AI dan sengketa proyek tersimpan di server.</span>
           </div>
         </footer>
       </div>

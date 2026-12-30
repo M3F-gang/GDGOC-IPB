@@ -10,6 +10,7 @@ import (
 )
 
 type agreementSnapshot struct {
+	Rate          int                   `json:"idr_per_musdc"`
 	ProjectID     int64                 `json:"project_id"`
 	Name          string                `json:"name"`
 	Scope         string                `json:"scope"`
@@ -83,7 +84,7 @@ func (a api) assignMilestone(c *gin.Context) {
 	}
 	var status string
 	var existing sql.NullInt64
-	err = tx.QueryRowContext(ctx, `SELECT status,assigned_freelancer_id FROM project_milestones WHERE project_id=$1 AND id=$2 FOR UPDATE`, project(c).ID, milestone).Scan(&status, &existing)
+	err = tx.QueryRowContext(ctx, `SELECT status,assigned_freelancer_id FROM project_milestones WHERE NOT EXISTS(SELECT 1 FROM milestone_escrows WHERE milestone_id=project_milestones.id) AND project_id=$1 AND id=$2 FOR UPDATE`, project(c).ID, milestone).Scan(&status, &existing)
 	if failed(c, err) {
 		return
 	}
@@ -110,6 +111,7 @@ func (a api) assignMilestone(c *gin.Context) {
 
 func buildAgreementSnapshot(ctx context.Context, tx *sql.Tx, pid int64) (agreementSnapshot, error) {
 	var s agreementSnapshot
+	s.Rate = 16000
 	err := tx.QueryRowContext(ctx, `SELECT id,name,scope,budget,approved_addon_value,deadline,revision_quota FROM projects WHERE id=$1`, pid).Scan(&s.ProjectID, &s.Name, &s.Scope, &s.Budget, &s.ApprovedAddon, &s.Deadline, &s.RevisionQuota)
 	if err != nil {
 		return s, err
@@ -276,7 +278,7 @@ func (a api) acceptAgreement(c *gin.Context) {
 	}
 	defer tx.Rollback()
 	var owner sql.NullInt64
-	if failed(c, tx.QueryRowContext(ctx, `SELECT owner_id FROM projects WHERE id=? FOR UPDATE`, project(c).ID).Scan(&owner)) {
+	if failed(c, tx.QueryRowContext(ctx, `SELECT owner_id FROM projects WHERE id=$1 FOR UPDATE`, project(c).ID).Scan(&owner)) {
 		return
 	}
 	var state string

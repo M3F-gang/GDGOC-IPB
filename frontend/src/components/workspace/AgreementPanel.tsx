@@ -68,7 +68,7 @@ export default function AgreementPanel({ projectId, userId, milestones }: { proj
             <summary className="cursor-pointer font-semibold">Tinjau isi kesepakatan</summary>
             <p>{current.snapshot.name}</p>
             <p>{current.snapshot.scope}</p>
-            <p>Anggaran simulasi Rp{current.snapshot.budget.toLocaleString('id-ID')} · Tambahan Rp{(current.snapshot.approved_addon_value ?? 0).toLocaleString('id-ID')} · Tenggat {current.snapshot.deadline} · Jatah revisi {current.snapshot.revision_quota}</p>
+            <p>Kurs demo Rp16.000 per mUSDC. Anggaran Rp{current.snapshot.budget.toLocaleString('id-ID')} · Tambahan Rp{(current.snapshot.approved_addon_value ?? 0).toLocaleString('id-ID')} · Tenggat {current.snapshot.deadline} · Jatah revisi {current.snapshot.revision_quota}</p>
             {current.snapshot.clauses.map(clause => <p key={clause.id}><strong>{clause.code} {clause.title}</strong> {clause.detail}</p>)}
             {current.snapshot.milestones.map(m => <p key={m.id}><strong>{m.title}</strong> · {people.data?.find(person => person.id === m.freelancer_id)?.name ?? `Freelancer #${m.freelancer_id}`} · Rp{m.amount.toLocaleString('id-ID')}<br />{m.deliverable} {m.criteria}</p>)}
           </details>

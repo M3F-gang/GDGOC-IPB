@@ -28,12 +28,12 @@ func TestRepositoryObserverIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = a.pool.Exec(`INSERT INTO repository_checkpoints(project_id,commit_hash,state) VALUES (1,?,'baseline')`, strings.Repeat("a", 40))
+	_, err = a.pool.Exec(`INSERT INTO repository_checkpoints(project_id,commit_hash,state) VALUES (1,$1,'baseline')`, strings.Repeat("a", 40))
 	if err != nil {
 		t.Fatal(err)
 	}
 	filesJSON := `{"commit":"` + strings.Repeat("b", 40) + `","files":[{"path":"app.go","status":"present","content":"+ func login() {}"}],"truncated":false}`
-	_, err = a.pool.Exec(`INSERT INTO repository_checkpoints(project_id,commit_hash,previous_hash,state,changes_json,files_json) VALUES (1,?,?,'recorded',?,?)`,
+	_, err = a.pool.Exec(`INSERT INTO repository_checkpoints(project_id,commit_hash,previous_hash,state,changes_json,files_json) VALUES (1,$1,$2,'recorded',$3,$4)`,
 		strings.Repeat("b", 40), strings.Repeat("a", 40), `{"files":[{"path":"app.go","status":"modified","patch":"+ func login() {}"}],"truncated":false}`, filesJSON)
 	if err != nil {
 		t.Fatal(err)

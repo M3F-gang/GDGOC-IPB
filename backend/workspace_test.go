@@ -65,8 +65,7 @@ func TestMilestoneTransitions(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
 	mock.ExpectBegin()
 	mock.ExpectQuery("FROM project_milestones m").WithArgs(int64(9), int64(3)).
-		WillReturnRows(sqlmock.NewRows([]string{"title", "status", "amount", "agreement_version", "owner_id", "assigned_freelancer_id"}).
-			AddRow("Tahap 1", "Menunggu pendanaan", 1000000, "v1.0", 7, 8))
+		WillReturnRows(sqlmock.NewRows([]string{"title", "status", "amount", "agreement_version", "owner_id", "assigned_freelancer_id","onchain"}).AddRow("Tahap 1", "Menunggu pendanaan", 1000000, "v1.0", 7, 8,false))
 	mock.ExpectQuery("SELECT state FROM project_agreements").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"state"}).AddRow("active"))
 	mock.ExpectExec("UPDATE project_milestones SET status = 'Didanai").WithArgs(int64(9), int64(3)).

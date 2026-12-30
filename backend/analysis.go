@@ -27,9 +27,11 @@ type agreement struct {
 	customer, freelancer int64
 	rate                 uint32
 	names                []string
+	rates                map[int64]uint32
+	Targets              []gin.H `json:"targets,omitempty"`
 }
 
-func loadAgreement(ctx context.Context, r db.DBTX, id, actor int64) (agreement, error) {
+func loadAgreement(ctx context.Context, r db.DBTX, id, actor int64, selected ...int64) (agreement, error) {
 	var g agreement
 	err := r.QueryRowContext(ctx, `SELECT agreement_version,scope,revision_quota,revisions_used FROM projects WHERE id=$1`, id).Scan(&g.Version, &g.Scope, &g.Quota, &g.Used)
 	if err != nil {
@@ -44,6 +46,8 @@ func loadAgreement(ctx context.Context, r db.DBTX, id, actor int64) (agreement, 
 	}
 	defer rows.Close()
 	count, accepted := 0, 0
+	g.rates = map[int64]uint32{}
+	customers := 0
 	for rows.Next() {
 		var uid int64
 		var role, name, alias string
@@ -62,9 +66,11 @@ func loadAgreement(ctx context.Context, r db.DBTX, id, actor int64) (agreement, 
 		}
 		switch role {
 		case "Freelancer":
+			g.rates[uid] = rate
 			g.freelancer = uid
 			g.rate = rate
 		case "Pelanggan biasa":
+			customers++
 			g.customer = uid
 		}
 	}
@@ -74,15 +80,21 @@ func loadAgreement(ctx context.Context, r db.DBTX, id, actor int64) (agreement, 
 	if g.Clauses, err = db.New(r).AIClauses(ctx, id); err != nil {
 		return g, err
 	}
+	if len(selected) > 0 {
+		g.freelancer = selected[0]
+	} else if actor != g.customer {
+		g.freelancer = actor
+	}
+	g.rate = g.rates[g.freelancer]
 	switch {
 	case len(g.Clauses) == 0 || g.Version == "":
 		g.Problem = "Proyek ini belum memiliki klausul kesepakatan."
-	case count != 2 || g.customer == 0 || g.freelancer == 0 || g.rate == 0:
-		g.Problem = "Analisis memerlukan satu pelanggan dan satu freelancer dengan tarif aktif."
+	case customers != 1 || count < 2 || g.customer == 0 || g.freelancer == 0 || g.rate == 0:
+		g.Problem = "Periksa pemilik proyek dan tarif freelancer."
 	case actor != g.customer && actor != g.freelancer:
 		g.Problem = "Anda tidak terdaftar dalam kesepakatan ini."
 	default:
-		g.Ready = accepted == 2
+		g.Ready = accepted == count
 	}
 	return g, nil
 }
@@ -92,20 +104,39 @@ func (a api) activeAgreement(c *gin.Context) {
 	if failed(c, err) {
 		return
 	}
+	rows, err := a.pool.QueryContext(c.Request.Context(), "SELECT id,title,assigned_freelancer_id FROM project_milestones WHERE project_id=$1 AND assigned_freelancer_id IS NOT NULL AND ($2= $3::bigint OR assigned_freelancer_id=$2) ORDER BY id", project(c).ID, user(c).ID, g.customer)
+	if failed(c, err) {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, uid int64
+		var title string
+		if failed(c, rows.Scan(&id, &title, &uid)) {
+			return
+		}
+		g.Targets = append(g.Targets, gin.H{"id": id, "title": title, "freelancer_id": uid})
+	}
 	g.Enabled = a.ai != nil
 	c.JSON(200, g)
 }
 
 func (a api) consent(c *gin.Context) {
 	var in struct {
-		Accepted *bool  `json:"accepted" binding:"required"`
-		Version  string `json:"version" binding:"required"`
+		Purpose     string `json:"purpose"`
+		AgreementID int64  `json:"agreement_id"`
+		Accepted    *bool  `json:"accepted" binding:"required"`
+		Version     string `json:"version"`
 	}
 	if !bind(c, &in) {
 		return
 	}
 	pid, uid := project(c).ID, user(c).ID
 	ctx := c.Request.Context()
+	if in.Purpose != "" {
+		a.reportConsent(c, in.AgreementID, in.Purpose, *in.Accepted)
+		return
+	}
 	if !*in.Accepted {
 		_, err := a.pool.ExecContext(ctx, "DELETE FROM ai_consents WHERE project_id=$1 AND user_id=$2", pid, uid)
 		if !failed(c, err) {
@@ -134,8 +165,9 @@ func (a api) consent(c *gin.Context) {
 
 func (a api) enqueue(c *gin.Context) {
 	var in struct {
-		MessageID *int64 `json:"message_id"`
-		Brief     string `json:"brief" binding:"max=8000"`
+		MilestoneID int64  `json:"milestone_id"`
+		MessageID   *int64 `json:"message_id"`
+		Brief       string `json:"brief" binding:"max=8000"`
 	}
 	if !bind(c, &in) {
 		return
@@ -172,6 +204,21 @@ func (a api) enqueue(c *gin.Context) {
 		fail(c, 403, "Pelanggan dan freelancer perlu menyetujui analisis AI.")
 		return
 	}
+	if in.MilestoneID > 0 {
+		var target int64
+		if failed(c, tx.QueryRowContext(ctx, "SELECT assigned_freelancer_id FROM project_milestones WHERE id=$1 AND project_id=$2 AND assigned_freelancer_id IS NOT NULL", in.MilestoneID, pid).Scan(&target)) {
+			return
+		}
+		if uid != g.customer && uid != target || g.rates[target] == 0 {
+			fail(c, 403, "Penanggung jawab tidak sesuai.")
+			return
+		}
+		g.freelancer = target
+		g.rate = g.rates[target]
+	} else if len(g.rates) > 1 {
+		fail(c, 409, "Pilih milestone untuk menentukan tarif.")
+		return
+	}
 	if in.MessageID != nil {
 		err = tx.QueryRowContext(ctx, "SELECT body FROM messages WHERE project_id=$1 AND id=$2 AND sender_id=$3", pid, *in.MessageID, g.customer).Scan(&in.Brief)
 		if failed(c, err) {
@@ -198,20 +245,21 @@ func (a api) enqueue(c *gin.Context) {
 }
 
 type jobState struct {
-	ID        int64           `json:"id"`
-	MessageID *int64          `json:"message_id"`
-	State     string          `json:"state"`
-	Progress  int             `json:"progress"`
-	Result    json.RawMessage `json:"result,omitempty"`
-	Error     string          `json:"error,omitempty"`
+	ID           int64           `json:"id"`
+	FreelancerID int64           `json:"freelancer_id"`
+	MessageID    *int64          `json:"message_id"`
+	State        string          `json:"state"`
+	Progress     int             `json:"progress"`
+	Result       json.RawMessage `json:"result,omitempty"`
+	Error        string          `json:"error,omitempty"`
 }
 
-const stateSQL = `SELECT id,message_id,state,progress,COALESCE(recommendation::text, 'null'),error_message FROM analyses WHERE project_id=$1`
+const stateSQL = `SELECT id,message_id,COALESCE(freelancer_id,0),state,progress,COALESCE(recommendation::text, 'null'),error_message FROM analyses WHERE project_id=$1`
 
 func scanJob(row interface{ Scan(...any) error }) (jobState, error) {
 	var j jobState
 	var result []byte
-	err := row.Scan(&j.ID, &j.MessageID, &j.State, &j.Progress, &result, &j.Error)
+	err := row.Scan(&j.ID, &j.MessageID, &j.FreelancerID, &j.State, &j.Progress, &result, &j.Error)
 	if len(result) > 0 && string(result) != "null" {
 		j.Result = result
 	}
@@ -224,7 +272,7 @@ func (a api) analyses(c *gin.Context) {
  AND agreement_version=(SELECT agreement_version FROM projects WHERE id=$2)
  AND EXISTS(SELECT 1 FROM members WHERE project_id=$3 AND user_id=analyses.freelancer_id)
  AND (freelancer_id=$4 OR $5='Pelanggan biasa')
- AND NOT EXISTS(SELECT 1 FROM analyses newer WHERE newer.project_id=analyses.project_id AND newer.message_id=analyses.message_id AND newer.id>analyses.id AND newer.agreement_version=analyses.agreement_version)
+ AND NOT EXISTS(SELECT 1 FROM analyses newer WHERE newer.project_id=analyses.project_id AND newer.message_id=analyses.message_id AND newer.freelancer_id=analyses.freelancer_id AND newer.id>analyses.id AND newer.agreement_version=analyses.agreement_version)
  ORDER BY id DESC`, pid, pid, pid, user(c).ID, user(c).Role)
 	if failed(c, err) {
 		return

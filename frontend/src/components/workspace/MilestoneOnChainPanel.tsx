@@ -73,7 +73,7 @@ type ActionPanelProps = {
   onVerified: (message: string) => void
 }
 
-export default function MilestoneOnChainPanel({
+export default function LegacyEscrowPanel({
   projectId,
   milestoneId,
   milestoneAmountIdr,

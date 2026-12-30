@@ -1,5 +1,5 @@
 import { createConfig, http } from 'wagmi'
-import { baseSepolia } from 'wagmi/chains'
+import { baseSepolia, polygonAmoy } from 'wagmi/chains'
 import { injected } from 'wagmi/connectors'
 import { formatUnits, isAddress, parseUnits, type Address } from 'viem'
 
@@ -26,10 +26,11 @@ export const USDC_DECIMALS = 6
 export const DEMO_IDR_PER_USDC = 16_000
 
 export const wagmiConfig = createConfig({
-  chains: [baseSepolia],
+  chains: [baseSepolia, polygonAmoy],
   connectors: [injected()],
   transports: {
     [baseSepolia.id]: http(BASE_SEPOLIA_RPC_URL),
+    [polygonAmoy.id]: http(import.meta.env.VITE_POLYGON_AMOY_RPC_URL || 'https://rpc-amoy.polygon.technology'),
   },
 })
 

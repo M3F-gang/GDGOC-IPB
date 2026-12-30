@@ -1,0 +1,42 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><title>TrustBridge Escrow V2</title>
+<style>body{max-width:46rem;margin:5% auto;padding:1rem;font:16px/1.6 system-ui;color:#13223c}input,button,select{font:inherit;padding:.6rem;margin:.5rem 0}input{width:95%}button{background:#095c94;color:white;border:0;border-radius:6px}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
+<h1>TrustBridge Escrow V2</h1>
+<select id="chain"><option value="84532">Base Sepolia</option><option value="80002">Polygon Amoy</option></select>
+<p>Gunakan akun deployer testnet. Alamat mediator bersifat permanen.</p>
+<button id="mint">1. Deploy MockUSDC</button>
+<label>Alamat MockUSDC <input id="token"></label>
+<label>Alamat mediator <input id="mediator"></label>
+<button id="deploy">2. Deploy Escrow V2</button>
+<pre id="log" role="status"></pre>
+<script type="module">
+const el=id=>document.getElementById(id)
+const log=msg=>el('log').textContent+=msg+'\n'
+const rpc=(method,params=[])=>window.ethereum.request({method,params})
+const codes=await (await fetch('/bytecode')).json()
+const addr=s=>{if(!/^0x[0-9a-f]{40}$/i.test(s)||/^0x0+$/i.test(s))throw Error('Alamat tidak valid');return s.toLowerCase()}
+async function deploy(v2){
+ for(const b of document.querySelectorAll('button'))b.disabled=true
+ try{
+ const id=Number(el('chain').value)
+ if(Number(await rpc('eth_chainId'))!==id)throw Error('Pilih jaringan yang sesuai di MetaMask.')
+ const [from]=await rpc('eth_requestAccounts')
+ let data=codes.asset,token,mediator
+ if(v2){
+ token=addr(el('token').value.trim());mediator=addr(el('mediator').value.trim())
+ if(await rpc('eth_getCode',[token,'latest'])==='0x')throw Error('Kontrak token tidak ditemukan')
+ data=codes.escrow+[token,mediator].map(a=>a.slice(2).padStart(64,'0')).join('')
+ }
+ const hash=await rpc('eth_sendTransaction',[{from,data,chainId:'0x'+id.toString(16)}])
+ log('Transaksi '+hash)
+ let receipt
+ for(let i=0;i<120&&!receipt;i++){await new Promise(r=>setTimeout(r,2000));receipt=await rpc('eth_getTransactionReceipt',[hash])}
+ if(receipt?.status!=='0x1')throw Error('Periksa transaksi di explorer sebelum mencoba lagi.')
+ const contract=addr(receipt.contractAddress)
+ log('Kontrak '+contract)
+ if(!v2)el('token').value=contract
+ else log("INSERT INTO escrow_contracts(chain_id,address,token,mediator,deployment_block) VALUES ("+id+",'"+contract+"','"+token+"','"+mediator+"',"+Number(receipt.blockNumber)+");")
+ }catch(err){log(err.message)}finally{for(const b of document.querySelectorAll('button'))b.disabled=false}
+}
+el('mint').onclick=()=>deploy(false)
+el('deploy').onclick=()=>deploy(true)
+</script></html>

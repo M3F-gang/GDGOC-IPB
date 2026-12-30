@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -36,46 +36,6 @@ func TestVerifyMilestoneTx(t *testing.T) {
 	request(t, h, "POST", "/api/projects/3/milestones/9/crypto/verify",
 		`{"tx_hash":"`+badHash+`","chain_id":84532,"action":"fund"}`, session, 409)
 
-	// Successful Base Sepolia funding verification
-	wallet := "0x1111111111111111111111111111111111111111"
-	verifyTxReceipt = func(_ context.Context, rpcURL, _ string) (*rpcReceiptResult, error) {
-		if rpcURL == "" {
-			t.Fatal("expected rpcURL for Base Sepolia")
-		}
-		return &rpcReceiptResult{
-			Status:          "0x1",
-			TransactionHash: badHash,
-			From:            wallet,
-			BlockNumber:     "0x1234",
-		}, nil
-	}
-	session = expectAccount(mock, customerRole)
-	mock.ExpectQuery("name: ProjectFor").WithArgs(int64(3), int64(7)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "Proyek Uji"))
-	mock.ExpectBegin()
-	mock.ExpectQuery("FROM project_milestones m").WithArgs(int64(9), int64(3)).
-		WillReturnRows(sqlmock.NewRows([]string{"title", "status", "amount", "agreement_version", "owner_id", "assigned_freelancer_id"}).
-			AddRow("Tahap 1", "Menunggu pendanaan", 1000000, "v1.0", 7, nil))
-	mock.ExpectQuery("SELECT state FROM project_agreements").WithArgs(int64(3)).
-		WillReturnRows(sqlmock.NewRows([]string{"state"}).AddRow("active"))
-	mock.ExpectExec("UPDATE project_milestones").
-		WithArgs("Didanai (simulasi)", badHash, wallet, int64(84532), int64(9), int64(3)).
-		WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectExec("INSERT INTO project_events").
-		WithArgs(int64(3), "v1.0", sqlmock.AnyArg()).
-		WillReturnResult(sqlmock.NewResult(1, 1))
-	mock.ExpectCommit()
-
-	w := request(t, h, "POST", "/api/projects/3/milestones/9/crypto/verify",
-		`{"tx_hash":"`+badHash+`","wallet_address":"`+wallet+`","chain_id":84532,"action":"fund"}`,
-		session, 200)
-	var out map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
-		t.Fatal(err)
-	}
-	if out["status"] != "Didanai (simulasi)" || out["tx_hash"] != badHash {
-		t.Fatalf("unexpected verify response: %+v", out)
-	}
 }
 
 func TestUploadMilestoneProofConfigAndFormat(t *testing.T) {

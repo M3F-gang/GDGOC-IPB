@@ -23,7 +23,7 @@ func TestAgreementGovernanceIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := a.pool.Exec(`INSERT INTO sessions(digest,user_id,expires_at) VALUES(?,4,TIMESTAMPADD(HOUR,1,UTC_TIMESTAMP()))`, digest("4")); err != nil {
+	if _, err := a.pool.Exec(`INSERT INTO sessions(digest,user_id,expires_at) VALUES($1,4,NOW()+interval '1 hour')`, digest("4")); err != nil {
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(a.handler())

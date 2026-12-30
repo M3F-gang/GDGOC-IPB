@@ -43,7 +43,9 @@ var outputSchema = map[string]any{
 }
 
 func (g *Gemini) generate(ctx context.Context, history []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
-	config.SystemInstruction = genai.NewContentFromText(instruction, genai.RoleUser)
+	if config.SystemInstruction == nil {
+		config.SystemInstruction = genai.NewContentFromText(instruction, genai.RoleUser)
+	}
 	res, err := g.client.Models.GenerateContent(ctx, g.model, history, config)
 	if err != nil {
 		var apiErr genai.APIError

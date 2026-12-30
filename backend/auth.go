@@ -139,10 +139,10 @@ func (a api) logout(c *gin.Context) {
 func (a api) deleteAccount(c *gin.Context) {
 	u := user(c)
 	ctx := c.Request.Context()
-	if _, err := a.pool.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, u.ID); failed(c, err) {
+	if _, err := a.pool.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = $1`, u.ID); failed(c, err) {
 		return
 	}
-	if _, err := a.pool.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, u.ID); failed(c, err) {
+	if _, err := a.pool.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, u.ID); failed(c, err) {
 		return
 	}
 	setCookie(c, "", -1)

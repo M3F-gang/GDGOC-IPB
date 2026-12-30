@@ -1,58 +1,48 @@
 package main
 
 import (
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"github.com/decred/dcrd/dcrec/secp256k1/v4"
+	"github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
-
-	"github.com/DATA-DOG/go-sqlmock"
 )
 
-func TestWalletEndpoints(t *testing.T) {
-	h, mock := testAPI(t)
-
-	// Reject malformed wallet address
-	session := expectAccount(mock, "Freelancer")
-	request(t, h, "PUT", "/api/me/wallet", `{"wallet_address":"0x1234"}`, session, 400)
-
-	// Save valid lowercase wallet address
-	valid := "0xAbCdEf0123456789aBcDeF0123456789AbCdEf01"
-	normalized := "0xabcdef0123456789abcdef0123456789abcdef01"
-	session = expectAccount(mock, "Freelancer")
-	mock.ExpectExec("UPDATE users SET wallet_address").
-		WithArgs(normalized, 7).
-		WillReturnResult(sqlmock.NewResult(0, 1))
-	w := request(t, h, "PUT", "/api/me/wallet", `{"wallet_address":"`+valid+`"}`, session, 200)
-	var out map[string]string
-	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+func TestWalletIntegration(t *testing.T) {
+	a := fixtureAPI(t, &testAgent{})
+	h := a.handler()
+	key, err := secp256k1.GeneratePrivateKey()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if out["wallet_address"] != normalized {
-		t.Fatalf("got %q, want %q", out["wallet_address"], normalized)
+	addr := "0x" + keccak(key.PubKey().SerializeUncompressed()[1:])[26:]
+	call := func(method, path, body string, status int) string {
+		r := httptest.NewRequest(method, "/api/me/wallet"+path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.AddCookie(&http.Cookie{Name: cookie, Value: "2"})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("%d %s", w.Code, w.Body.String())
+		}
+		return w.Body.String()
 	}
-
-	// Read saved wallet address
-	session = expectAccount(mock, "Freelancer")
-	mock.ExpectQuery("SELECT wallet_address FROM users").
-		WithArgs(7).
-		WillReturnRows(sqlmock.NewRows([]string{"wallet_address"}).AddRow(normalized))
-	w = request(t, h, "GET", "/api/me/wallet", "", session, 200)
-	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+	call("PUT", "", `{"wallet_address":"0x12"}`, 400)
+	var out struct{ Message string }
+	if err = json.Unmarshal([]byte(call("POST", "/challenge", fmt.Sprintf(`{"wallet_address":"%s","chain_id":84532}`, addr), 200)), &out); err != nil {
 		t.Fatal(err)
 	}
-	if out["wallet_address"] != normalized {
-		t.Fatalf("GET got %q, want %q", out["wallet_address"], normalized)
+	hash, _ := hex.DecodeString(keccak([]byte(fmt.Sprintf("\x19Ethereum Signed Message:\n%d%s", len(out.Message), out.Message)))[2:])
+	s := ecdsa.SignCompact(key, hash, false)
+	body := fmt.Sprintf(`{"wallet_address":"%s","signature":"0x%x"}`, addr, append(s[1:], s[0]))
+	call("PUT", "", body, 200)
+	call("PUT", "", body, 403)
+	if !strings.Contains(call("GET", "", "", 200), addr) {
+		t.Fatal("wallet missing")
 	}
-
-	// Allow unlinking with empty string
-	session = expectAccount(mock, customerRole)
-	mock.ExpectExec("UPDATE users SET wallet_address").
-		WithArgs("", 7).
-		WillReturnResult(sqlmock.NewResult(0, 1))
-	w = request(t, h, "PUT", "/api/me/wallet", `{"wallet_address":""}`, session, 200)
-	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
-		t.Fatal(err)
-	}
-	if out["wallet_address"] != "" {
-		t.Fatalf("expected empty wallet after unlink, got %q", out["wallet_address"])
-	}
+	call("PUT", "", `{"wallet_address":""}`, 200)
 }

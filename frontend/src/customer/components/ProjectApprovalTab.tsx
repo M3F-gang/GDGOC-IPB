@@ -21,7 +21,8 @@ import {
 } from 'lucide-react'
 import { formatRupiah } from '../data'
 import MilestoneHistory from '../../components/workspace/MilestoneHistory'
-import MilestoneOnChainPanel from '../../components/workspace/MilestoneOnChainPanel'
+import EscrowActions from '../../components/workspace/EscrowActions'
+import { ReviewPanel } from '../../components/workspace/ReviewPanel'
 import type { CustomerProjectState, Milestone, MilestoneStatus } from '../types'
 
 type Props = {
@@ -828,7 +829,7 @@ export default function ProjectApprovalTab({
                 </p>
               </div>
 
-              <div className="tbc-ms-escrow-box">
+              <div hidden={!!milestone.txHash} className="tbc-ms-escrow-box">
                 <div className="tbc-ms-escrow-top">
                   <span className="inline-flex items-center gap-1.5 font-bold text-[#0f172a]">
                     <Lock size={14} className="text-[#0b63e5]" aria-hidden="true" />
@@ -853,20 +854,11 @@ export default function ProjectApprovalTab({
                 Number(project.id) > 0 &&
                 Number.isFinite(Number(milestone.id)) &&
                 Number(milestone.id) > 0 && (
-                  <MilestoneOnChainPanel
-                    key={`${project.id}-${milestone.id}`}
-                    projectId={Number(project.id)}
-                    milestoneId={Number(milestone.id)}
-                    milestoneAmountIdr={milestone.amount}
-                    milestoneStatus={milestone.status}
-                    freelancerWallet={project.freelancerWallet}
-                    existingTxHash={milestone.txHash}
-                    existingChainId={milestone.chainId}
-                    onVerified={(msg) => {
-                      setErrorMsg('')
-                      setFeedback(msg)
-                    }}
-                  />
+                  <>
+                    <ReviewPanel path={'/api/projects/'+project.id+'/milestones/'+milestone.id}/>
+                    <EscrowActions path={'/api/projects/'+project.id+'/milestones/'+milestone.id} status={milestone.status}
+                      legacy={{projectId:Number(project.id),milestoneId:Number(milestone.id),milestoneAmountIdr:milestone.amount,milestoneStatus:milestone.status,existingTxHash:milestone.txHash,existingChainId:milestone.chainId,onVerified:setFeedback}}/>
+                  </>
                 )}
 
               {milestone.status === 'Menunggu pendanaan' && (
@@ -885,7 +877,7 @@ export default function ProjectApprovalTab({
                   <button
                     type="button"
                     disabled={isBusy}
-                    className={milestone.txHash ? 'tbc-btn tbc-btn-secondary tbc-btn-full' : 'tbc-btn tbc-btn-primary tbc-btn-full'}
+                    hidden={!!milestone.txHash} className={milestone.txHash ? 'tbc-btn tbc-btn-secondary tbc-btn-full' : 'tbc-btn tbc-btn-primary tbc-btn-full'}
                     onClick={() => void handleApprove(milestone)}
                   >
                     <CheckCircle2 size={16} aria-hidden="true" />
@@ -911,7 +903,7 @@ export default function ProjectApprovalTab({
                   <button
                     type="button"
                     disabled={isBusy}
-                    className="tbc-btn tbc-btn-danger tbc-btn-full"
+                    hidden={!!milestone.txHash} className="tbc-btn tbc-btn-danger tbc-btn-full"
                     onClick={() => {
                       setActiveAction({ milestoneId: milestone.id, kind: 'sengketa' })
                       setReasonText('')

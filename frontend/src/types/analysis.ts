@@ -14,6 +14,7 @@ export type Recommendation = {
 export type Analysis = {
   id: number
   message_id: number | null
+  freelancer_id?: number
   state: 'queued' | 'running' | 'completed' | 'failed'
   progress: number
   result?: Recommendation
@@ -21,6 +22,7 @@ export type Analysis = {
 }
 
 export type Agreement = {
+  targets?: { id: number; title: string; freelancer_id: number }[]
   version: string
   enabled: boolean
   consent: boolean

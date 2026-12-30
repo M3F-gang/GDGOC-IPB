@@ -96,7 +96,7 @@ func (a api) repositoryStatus(c *gin.Context) {
 	if failed(c, err) {
 		return
 	}
-	consentRows, err := a.pool.QueryContext(c.Request.Context(), `SELECT u.role FROM repository_ai_consents rc JOIN users u ON u.id=rc.user_id WHERE rc.project_id=$1`, project(c).ID)
+	consentRows, err := a.pool.QueryContext(c.Request.Context(), `SELECT u.role FROM repository_ai_consents rc JOIN members m USING(user_id,project_id) JOIN users u ON u.id=rc.user_id WHERE rc.project_id=$1 AND NOT EXISTS(SELECT 1 FROM members m2 LEFT JOIN repository_ai_consents c USING(project_id,user_id) WHERE m2.project_id=m.project_id AND m2.user_id<>m.user_id AND c.user_id IS NULL AND u.role='Freelancer')`, project(c).ID)
 	if failed(c, err) {
 		return
 	}
@@ -235,8 +235,8 @@ func (a api) observeRepository(c *gin.Context) {
 	if failed(c, err) {
 		return
 	}
-	var consentCount int
-	err = a.pool.QueryRowContext(c.Request.Context(), `SELECT COUNT(*) FROM repository_ai_consents WHERE project_id=$1 AND user_id IN ($2,$3)`, project(c).ID, g.customer, g.freelancer).Scan(&consentCount)
+	var ready bool
+	err = a.pool.QueryRowContext(c.Request.Context(), `SELECT count(*)>=2 AND bool_and(rc.user_id IS NOT NULL) FROM members m LEFT JOIN repository_ai_consents rc USING(project_id,user_id) WHERE m.project_id=$1`, project(c).ID).Scan(&ready)
 	if failed(c, err) {
 		return
 	}
@@ -244,7 +244,7 @@ func (a api) observeRepository(c *gin.Context) {
 		fail(c, 409, g.Problem)
 		return
 	}
-	if consentCount != 2 {
+	if !ready {
 		fail(c, 403, "Pelanggan dan freelancer harus menyetujui analisis repository.")
 		return
 	}
@@ -343,13 +343,27 @@ func (a api) observeRepository(c *gin.Context) {
 	used := map[string]bool{}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), a.ai.timeout)
 	defer cancel()
+	start := time.Now()
+	auditID, err := a.startAudit(ctx, "repository_observer", project(c).ID, user(c).ID, 0, 1)
+	if failed(c, err) {
+		return
+	}
+	auditState := "failed"
+	defer func() { a.finishAudit(auditID, 1, auditState, start) }()
 	answer, err := provider.Observe(ctx, ai.Mask(in.Question, g.names), func(name string) (json.RawMessage, error) {
 		value, ok := outputs[name]
 		if !ok || used[name] || len(used) >= 5 {
 			return nil, ai.ErrTool
 		}
 		used[name] = true
-		return json.Marshal(value)
+		begin := time.Now()
+		out, er := json.Marshal(value)
+		state := "completed"
+		if er != nil {
+			state = "failed"
+		}
+		a.step(auditID, 1, name, state, "", begin)
+		return out, er
 	})
 	if err != nil {
 		status, message := observerFailure(err)
@@ -373,6 +387,7 @@ func (a api) observeRepository(c *gin.Context) {
 	if failed(c, err) {
 		return
 	}
+	auditState = "completed"
 	_, _ = a.pool.ExecContext(c.Request.Context(), `DELETE FROM repository_observer_answers WHERE project_id=$1 AND created_at<=NOW()-INTERVAL '24 hours'`, project(c).ID)
 	c.JSON(200, gin.H{
 		"id":                   savedID,

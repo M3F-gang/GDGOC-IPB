@@ -7,7 +7,7 @@ import {
   usePublicClient,
   useReadContract,
   useSwitchChain,
-  useWriteContract,
+  useWriteContract, useSignMessage,
 } from 'wagmi'
 import { Coins, ExternalLink, LogOut, RefreshCw, Unlink, Wallet, X } from 'lucide-react'
 import { mockUsdcAbi } from '../../lib/web3Abis'
@@ -35,7 +35,7 @@ export default function WalletConnectControl({ enabled, roleHint }: Props) {
   const [errorMsg, setErrorMsg] = useState('')
   const [minting, setMinting] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
-  const lastSyncedRef = useRef<string>('')
+  const sign = useSignMessage()
 
   const connection = useConnection()
   const connectors = useConnectors()
@@ -43,14 +43,15 @@ export default function WalletConnectControl({ enabled, roleHint }: Props) {
   const disconnectMut = useDisconnect()
   const switchChainMut = useSwitchChain()
   const writeContractMut = useWriteContract()
-  const publicClient = usePublicClient({ chainId: BASE_SEPOLIA_CHAIN_ID })
+  const currentChain = connection.chainId === 80002 ? 80002 : BASE_SEPOLIA_CHAIN_ID
+  const publicClient = usePublicClient({ chainId: currentChain })
 
   const myWalletQuery = useMyWallet(enabled)
   const saveWalletMut = useSaveWalletAddress()
 
   const address = connection.address
   const isConnected = connection.isConnected && Boolean(address)
-  const wrongChain = isConnected && connection.chainId !== BASE_SEPOLIA_CHAIN_ID
+  const wrongChain = isConnected && connection.chainId !== currentChain
   const savedWallet = myWalletQuery.data?.wallet_address || ''
 
   const balanceQuery = useReadContract({
@@ -65,19 +66,18 @@ export default function WalletConnectControl({ enabled, roleHint }: Props) {
     },
   })
 
-  // Auto-save connected wallet address to the signed-in user record so counterparties can see it.
-  useEffect(() => {
-    if (!enabled || !isConnected || !address || !myWalletQuery.isSuccess) return
-    const normalized = address.toLowerCase()
-    if (normalized === savedWallet.toLowerCase() || normalized === lastSyncedRef.current) return
-    lastSyncedRef.current = normalized
-    saveWalletMut.mutate(normalized, {
-      onError: (err) => {
-        lastSyncedRef.current = ''
-        setErrorMsg(formatWeb3Error(err, 'Gagal menyimpan alamat wallet ke akun.'))
-      },
-    })
-  }, [address, enabled, isConnected, myWalletQuery.isSuccess, saveWalletMut, savedWallet])
+  async function verify() {
+    if (!address || wrongChain) return
+    setErrorMsg('')
+    try {
+      const response = await fetch('/api/me/wallet/challenge', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({wallet_address:address,chain_id:currentChain}) })
+      const challenge = await response.json()
+      if (!response.ok) throw new Error(challenge.error)
+      const signature = await sign.mutateAsync({message:challenge.message, account:address})
+      await saveWalletMut.mutateAsync({wallet_address:address,signature})
+      setStatusMsg('Wallet terverifikasi.')
+    } catch (err) {setErrorMsg(formatWeb3Error(err,'Verifikasi wallet gagal.'))}
+  }
 
   useEffect(() => {
     if (!open) return
@@ -165,7 +165,7 @@ export default function WalletConnectControl({ enabled, roleHint }: Props) {
     setStatusMsg('')
     try {
       await saveWalletMut.mutateAsync('')
-      lastSyncedRef.current = ''
+
       setStatusMsg('Tautan alamat wallet dihapus dari akun Anda.')
     } catch (err) {
       setErrorMsg(formatWeb3Error(err, 'Gagal menghapus tautan alamat wallet.'))
@@ -288,7 +288,7 @@ export default function WalletConnectControl({ enabled, roleHint }: Props) {
       {open && (
         <div className="tbw-popover" role="dialog" aria-label="Detail wallet Web3">
           <div className="tbw-popover-head">
-            <strong>Wallet Testnet (Base Sepolia)</strong>
+            <strong>Wallet Testnet ({currentChain === 80002 ? 'Polygon Amoy' : 'Base Sepolia'})</strong>
             <button
               type="button"
               className="tbw-icon-close"
@@ -302,7 +302,7 @@ export default function WalletConnectControl({ enabled, roleHint }: Props) {
           <div className="tbw-kv">
             <span>Alamat aktif</span>
             <a
-              href={addressExplorerUrl(BASE_SEPOLIA_CHAIN_ID, address || '')}
+              href={addressExplorerUrl(currentChain, address || '')}
               target="_blank"
               rel="noreferrer"
               className="tbw-tx-link tbw-mono"
@@ -323,7 +323,8 @@ export default function WalletConnectControl({ enabled, roleHint }: Props) {
             </strong>
           </div>
 
-          {isUsdcConfigured && !wrongChain ? (
+          {myWalletQuery.data?.verified && savedWallet.toLowerCase()===address?.toLowerCase() ? <p>Wallet terverifikasi</p> : <button type="button" className="tbw-action-btn" disabled={wrongChain || sign.isPending || saveWalletMut.isPending} onClick={verify}>Verifikasi wallet dengan tanda tangan</button>}
+          {isUsdcConfigured && !wrongChain && currentChain===84532 ? (
             <div className="tbw-kv">
               <span>Saldo mUSDC (uji)</span>
               <strong className="tbw-mono">
@@ -334,7 +335,7 @@ export default function WalletConnectControl({ enabled, roleHint }: Props) {
             </div>
           ) : (
             <p className="tbw-note">
-              Alamat kontrak mUSDC belum diisi di <code>frontend/.env</code>. Lihat <code>contracts/README.md</code>.
+              Periksa token testnet di panel milestone.
             </p>
           )}
 
@@ -360,7 +361,7 @@ export default function WalletConnectControl({ enabled, roleHint }: Props) {
               </button>
             )}
 
-            {isUsdcConfigured && !wrongChain && (
+            {isUsdcConfigured && !wrongChain && currentChain===84532 && (
               <button
                 type="button"
                 className="tbw-action-btn is-primary"

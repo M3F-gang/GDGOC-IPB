@@ -1,0 +1,7 @@
+{
+  "name":"trustbridge-contracts",
+  "private":true,
+  "type":"module",
+  "scripts":{"deploy:local":"npm run compile && node deploy.mjs","compile":"node compile.mjs","test":"npm run compile && node --experimental-strip-types --test test/*.test.ts"},
+  "devDependencies":{"hardhat":"^3.0.0","viem":"2.58.16","solc":"0.8.30","@openzeppelin/contracts":"5.4.0","typescript":"^6.0.0"}
+}

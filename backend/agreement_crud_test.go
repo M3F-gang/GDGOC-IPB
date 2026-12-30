@@ -130,8 +130,7 @@ func TestMilestoneCRUD(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"owner_id"}).AddRow(7))
 	mock.ExpectBegin()
 	mock.ExpectQuery("FROM project_milestones m").WithArgs(int64(15), int64(3)).
-		WillReturnRows(sqlmock.NewRows([]string{"title", "status", "amount", "agreement_version", "owner_id", "assigned_freelancer_id"}).
-			AddRow("Desain UI", "Didanai (simulasi)", 1000000, "v1.0", 7, nil))
+		WillReturnRows(sqlmock.NewRows([]string{"title", "status", "amount", "agreement_version", "owner_id", "assigned_freelancer_id","onchain"}).AddRow("Desain UI", "Didanai (simulasi)", 1000000, "v1.0", 7, nil,false))
 	mock.ExpectQuery("SELECT state FROM project_agreements").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"state"}).AddRow("active"))
 	mock.ExpectRollback()
@@ -145,8 +144,7 @@ func TestMilestoneCRUD(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"owner_id"}).AddRow(7))
 	mock.ExpectBegin()
 	mock.ExpectQuery("FROM project_milestones m").WithArgs(int64(16), int64(3)).
-		WillReturnRows(sqlmock.NewRows([]string{"title", "status", "amount", "agreement_version", "owner_id", "assigned_freelancer_id"}).
-			AddRow("Tahap Opsional", "Menunggu pendanaan", 500000, "v1.0", 7, nil))
+		WillReturnRows(sqlmock.NewRows([]string{"title", "status", "amount", "agreement_version", "owner_id", "assigned_freelancer_id","onchain"}).AddRow("Tahap Opsional", "Menunggu pendanaan", 500000, "v1.0", 7, nil,false))
 	mock.ExpectQuery("SELECT state FROM project_agreements").WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"state"}).AddRow("active"))
 	mock.ExpectExec("DELETE FROM project_milestones").WithArgs(int64(16), int64(3)).

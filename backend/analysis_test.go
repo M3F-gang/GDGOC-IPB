@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-sql-driver/mysql"
 	"github.com/pressly/goose/v3"
+	"net/url"
 	"trustbridge/db"
 	"trustbridge/internal/ai"
 )
@@ -58,20 +58,19 @@ func fixtureAPI(t *testing.T, provider ai.Provider) api {
 	t.Helper()
 	dsn := os.Getenv("AI_TEST_DSN")
 	if dsn == "" {
-		t.Skip("set AI_TEST_DSN for MySQL integration")
+		t.Skip("set AI_TEST_DSN for PostgreSQL integration")
 	}
-	cfg, err := mysql.ParseDSN(dsn)
-	if err != nil || cfg.DBName != "" || !strings.HasPrefix(cfg.Addr, "127.0.0.1:") {
-		t.Fatal("expected localhost test DSN without database")
+	cfg, err := url.Parse(dsn)
+	if err != nil || cfg.Scheme != "postgres" || cfg.Hostname() != "127.0.0.1" || cfg.Path != "/postgres" || cfg.RawQuery != "sslmode=disable" {
+		t.Fatal("use dedicated localhost postgres database for tests")
 	}
-	cfg.ParseTime = true
-	admin, err := sql.Open("mysql", cfg.FormatDSN())
+	admin, err := sql.Open("pgx", dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { admin.Close() })
 	name := fmt.Sprintf("tb_ai_test_%d", time.Now().UnixNano())
-	if _, err = admin.Exec("CREATE DATABASE " + name + " CHARACTER SET utf8mb4"); err != nil {
+	if _, err = admin.Exec("CREATE DATABASE " + name); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -79,16 +78,15 @@ func fixtureAPI(t *testing.T, provider ai.Provider) api {
 			t.Error(err)
 		}
 	})
-	cfg.DBName = name
-	cfg.MultiStatements = true
-	pool, err := sql.Open("mysql", cfg.FormatDSN())
+	cfg.Path = "/" + name
+	pool, err := sql.Open("pgx", cfg.String())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { pool.Close() })
 	goose.SetBaseFS(files)
 	t.Cleanup(func() { goose.SetBaseFS(nil) })
-	if err = goose.SetDialect("mysql"); err != nil {
+	if err = goose.SetDialect("postgres"); err != nil {
 		t.Fatal(err)
 	}
 	if err = goose.Up(pool, "migrations"); err != nil {
@@ -102,7 +100,7 @@ func fixtureAPI(t *testing.T, provider ai.Provider) api {
 		t.Fatal(err)
 	}
 	for i := 1; i <= 3; i++ {
-		if _, err = pool.Exec("INSERT INTO sessions(digest,user_id,expires_at) VALUES(?,?,TIMESTAMPADD(HOUR,1,UTC_TIMESTAMP()))", digest(fmt.Sprint(i)), i); err != nil {
+		if _, err = pool.Exec("INSERT INTO sessions(digest,user_id,expires_at) VALUES($1,$2,NOW()+interval '1 hour')", digest(fmt.Sprint(i)), i); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -160,7 +158,7 @@ func TestAgentIntegration(t *testing.T) {
 	}
 	wg.Wait()
 	run()
-	exec("UPDATE analyses SET available_at=UTC_TIMESTAMP() WHERE id=1")
+	exec("UPDATE analyses SET available_at=NOW() WHERE id=1")
 	for _, actor := range []string{"1", "2"} {
 		wg.Go(func() {
 			s := request(actor, "GET", "analyses/1/events", "", 200)
@@ -196,7 +194,7 @@ func TestAgentIntegration(t *testing.T) {
 	if _, err := a.claim(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	exec("UPDATE analyses SET lease_until=UTC_TIMESTAMP() WHERE id=3")
+	exec("UPDATE analyses SET lease_until=NOW() WHERE id=3")
 	run()
 	if !strings.Contains(request("1", "GET", "analyses/3", "", 200), "completed") {
 		t.Error("lease recovery")
@@ -212,7 +210,7 @@ func TestAgentIntegration(t *testing.T) {
 	f.pause = 100 * time.Millisecond
 	a.ai.timeout = 30 * time.Millisecond
 	for range 3 {
-		exec("UPDATE analyses SET available_at=UTC_TIMESTAMP() WHERE id=5")
+		exec("UPDATE analyses SET available_at=NOW() WHERE id=5")
 		run()
 	}
 	if !strings.Contains(request("1", "GET", "analyses/5", "", 200), "failed") {

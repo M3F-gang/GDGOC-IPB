@@ -96,13 +96,18 @@ func (a api) processNext(ctx context.Context) error {
 	start := time.Now()
 	runCtx, cancel := context.WithTimeout(ctx, a.ai.timeout)
 	defer cancel()
-	run := analysisRun{api: a, job: job}
+	auditID, auditErr := a.startAudit(ctx, "scope_analyzer", job.ProjectID, job.RequestedBy.Int64, job.ID, int(job.Attempts))
+	if auditErr != nil {
+		return auditErr
+	}
+	run := analysisRun{api: a, job: job, auditID: auditID}
 	if job.Attempts <= 3 {
 		err = run.execute(runCtx)
 	} else {
 		err = ai.ErrTemporary
 	}
 	if err == nil {
+		a.finishAudit(auditID, int(job.Attempts), "completed", start)
 		slog.Info("analysis completed", "id", job.ID, "ms", time.Since(start).Milliseconds())
 		return nil
 	}
@@ -121,6 +126,7 @@ func (a api) processNext(ctx context.Context) error {
 			msg = ""
 		}
 	}
+	a.finishAudit(auditID, int(job.Attempts), state, start)
 	slog.Warn("analysis interrupted", "id", job.ID, "attempt", job.Attempts, "state", state, "reason", msg)
 	_, err = a.pool.ExecContext(ctx, `UPDATE analyses SET state=$1,error_message=$2,lease_until=NULL,available_at=NOW() + make_interval(secs => $3::int) WHERE id=$4 AND state='running' AND attempts=$5`, state, msg, job.Attempts*2, job.ID, job.Attempts)
 	return err
@@ -128,12 +134,13 @@ func (a api) processNext(ctx context.Context) error {
 
 type analysisRun struct {
 	api
-	job db.NextAnalysisRow
-	g   agreement
+	job     db.NextAnalysisRow
+	auditID int64
+	g       agreement
 }
 
 func (r *analysisRun) check(ctx context.Context, conn db.DBTX) error {
-	g, err := loadAgreement(ctx, conn, r.job.ProjectID, r.job.RequestedBy.Int64)
+	g, err := loadAgreement(ctx, conn, r.job.ProjectID, r.job.RequestedBy.Int64, r.job.FreelancerID.Int64)
 	if err != nil {
 		return err
 	}
@@ -206,7 +213,15 @@ func (r *analysisRun) lock(ctx context.Context) (*sql.Tx, error) {
 
 const recordTool = `INSERT INTO ai_tool_calls(analysis_id,name,position,duration_ms,payload) VALUES($1,$2,$3,$4,$5)`
 
-func (r *analysisRun) tool(ctx context.Context, name string, pos int, items []ai.Item) (json.RawMessage, error) {
+func (r *analysisRun) tool(ctx context.Context, name string, pos int, items []ai.Item) (out json.RawMessage, retErr error) {
+	begin := time.Now()
+	state := "completed"
+	defer func() {
+		if retErr != nil {
+			state = "failed"
+		}
+		r.step(r.auditID, int(r.job.Attempts), name, state, "", begin)
+	}()
 	tx, err := r.lock(ctx)
 	if err != nil {
 		return nil, err
@@ -215,6 +230,7 @@ func (r *analysisRun) tool(ctx context.Context, name string, pos int, items []ai
 	var cached []byte
 	err = tx.QueryRowContext(ctx, "SELECT payload FROM ai_tool_calls WHERE analysis_id=$1 AND name=$2", r.job.ID, name).Scan(&cached)
 	if err == nil {
+		state = "cached"
 		return cached, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -275,7 +291,15 @@ func (r *analysisRun) compute(ctx context.Context, q *db.Queries, name string, i
 	return nil, ai.ErrTool
 }
 
-func (r *analysisRun) save(ctx context.Context, data []byte) error {
+func (r *analysisRun) save(ctx context.Context, data []byte) (retErr error) {
+	begin := time.Now()
+	defer func() {
+		state := "completed"
+		if retErr != nil {
+			state = "failed"
+		}
+		r.step(r.auditID, int(r.job.Attempts), ai.Save, state, "", begin)
+	}()
 	tx, err := r.lock(ctx)
 	if err != nil {
 		return err

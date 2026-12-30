@@ -129,7 +129,12 @@ func (a api) getDispute(c *gin.Context) {
 		events = append(events, gin.H{"id": eid, "actor_id": uid, "action": action, "note": note, "created_at": date})
 	}
 	if !failed(c, rows.Err()) {
-		c.JSON(200, gin.H{"id": id, "project_id": pid, "milestone_id": mid, "state": state, "reason": reason, "evidence": evidence, "revisions": revisions, "agreements": agreements, "events": events})
+		chain, err := getEscrow(ctx, a.pool, mid, false)
+		if err != nil && err != sql.ErrNoRows {
+			failed(c, err)
+			return
+		}
+		c.JSON(200, gin.H{"id": id, "project_id": pid, "milestone_id": mid, "state": state, "reason": reason, "escrow": chain, "evidence": evidence, "revisions": revisions, "agreements": agreements, "events": events})
 	}
 }
 
@@ -195,6 +200,14 @@ func (a api) resolveDispute(c *gin.Context) {
 	}
 	if state != "in_review" || !assignee.Valid || assignee.Int64 != user(c).ID {
 		fail(c, 403, "Sengketa harus ditangani admin yang mengambilnya.")
+		return
+	}
+	var onchain bool
+	if failed(c, tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM milestone_escrows WHERE milestone_id=$1)", mid).Scan(&onchain)) {
+		return
+	}
+	if onchain {
+		fail(c, 409, "Konfirmasikan keputusan melalui wallet mediator.")
 		return
 	}
 	next := "Menunggu tinjauan"

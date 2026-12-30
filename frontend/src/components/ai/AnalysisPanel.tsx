@@ -14,6 +14,7 @@ export function AnalysisConsent({ ai }: { ai: ProjectAnalysis }) {
     <div className="my-2 rounded-md bg-sky-50 px-3 py-2 text-sm text-slate-800">
       {!g.enabled && <div>Analisis AI belum diaktifkan di server.</div>}
       {g.problem && <div>{g.problem}</div>}
+      {ai.targets.length > 1 && <label className="block">Milestone untuk tarif <select className="max-w-full rounded border p-2" value={ai.target?.id ?? 0} onChange={event=>ai.choose(Number(event.target.value))}><option value={0}>Pilih milestone</option>{ai.targets.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label>}
       {((g.enabled && !g.problem) || g.consent) && (
         <label className="flex cursor-pointer items-start gap-2 py-1">
           <input type="checkbox" className="mt-1 size-4 shrink-0 cursor-pointer accent-[#095c94]"
@@ -43,7 +44,7 @@ export function AnalysisPanel({ ai, messageId }: { ai: ProjectAnalysis; messageI
   const { start, agreement } = ai
   const busy = job?.state === 'running' || job?.state === 'queued'
   const submitting = start.variables === messageId && start.isPending
-  const canStart = agreement.data?.ready && agreement.data.enabled && !agreement.isError && !ai.jobs.isError && !ai.consent.isPending
+  const canStart = (ai.targets.length < 2 || ai.target) && agreement.data?.ready && agreement.data.enabled && !agreement.isError && !ai.jobs.isError && !ai.consent.isPending
   if (!job && !canStart) return null
   return (
     <div className="mt-1 grid min-w-0 gap-1 text-sm text-slate-900">

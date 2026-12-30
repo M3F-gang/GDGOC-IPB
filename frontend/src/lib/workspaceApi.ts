@@ -337,7 +337,7 @@ export function useVerifyMilestoneTx() {
 }
 
 export function useMyWallet(enabled: boolean) {
-  return useQuery<{ wallet_address: string }>({
+  return useQuery<{ wallet_address: string; verified: boolean }>({
     queryKey: ['api', 'me', 'wallet'],
     enabled,
     queryFn: async ({ signal }) => {
@@ -354,11 +354,11 @@ export function useSaveWalletAddress() {
   const qc = useQueryClient()
   const invalidate = useInvalidateProjects()
   return useMutation({
-    mutationFn: (walletAddress: string) =>
+    mutationFn: (walletAddress: string | {wallet_address: string; signature: string}) =>
       sendJson<{ wallet_address: string }>(
         'PUT',
         '/api/me/wallet',
-        { wallet_address: walletAddress },
+        typeof walletAddress === 'string' ? { wallet_address: walletAddress } : walletAddress,
         'Gagal menyimpan alamat wallet.',
       ),
     onSuccess: () => {
@@ -587,7 +587,7 @@ export function formatEventTime(iso: string): string {
 
 const VALID_MILESTONE_STATUSES: MilestoneStatus[] = [
   'Menunggu pendanaan',
-  'Didanai (simulasi)',
+  'Didanai (testnet)', 'Dikembalikan', 'Didanai (simulasi)',
   'Menunggu tinjauan',
   'Perlu revisi',
   'Sengketa terbuka',

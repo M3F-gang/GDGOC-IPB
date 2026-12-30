@@ -635,16 +635,17 @@ func (a api) loadMilestoneForUpdate(c *gin.Context, tx *sql.Tx) (int64, string, 
 	var title, status, version string
 	var amount uint32
 	var owner, assignee sql.NullInt64
+	var onchain bool
 	err = tx.QueryRowContext(
 		c.Request.Context(),
-		`SELECT m.title, m.status, m.amount, p.agreement_version, p.owner_id, m.assigned_freelancer_id
+		`SELECT m.title, m.status, m.amount, p.agreement_version, p.owner_id, m.assigned_freelancer_id, (m.tx_hash<>'' OR EXISTS(SELECT 1 FROM milestone_escrows e WHERE e.milestone_id=m.id))
 		 FROM project_milestones m
 		 JOIN projects p ON p.id = m.project_id
 		 WHERE m.id = $1 AND m.project_id = $2
 		 FOR UPDATE`,
 		msID,
 		p.ID,
-	).Scan(&title, &status, &amount, &version, &owner, &assignee)
+	).Scan(&title, &status, &amount, &version, &owner, &assignee, &onchain)
 	if failed(c, err) {
 		return 0, "", "", 0, "", false
 	}
@@ -652,6 +653,14 @@ func (a api) loadMilestoneForUpdate(c *gin.Context, tx *sql.Tx) (int64, string, 
 	if actor.Role == "Pelanggan biasa" && (!owner.Valid || owner.Int64 != actor.ID) || actor.Role == "Freelancer" && (!assignee.Valid || assignee.Int64 != actor.ID) {
 		fail(c, 403, "Anda bukan pihak yang ditugaskan pada milestone ini.")
 		return 0, "", "", 0, "", false
+	}
+	if onchain {
+		switch {
+		case strings.HasSuffix(c.FullPath(), "/fund") || strings.HasSuffix(c.FullPath(), "/approve") || strings.HasSuffix(c.FullPath(), "/dispute") || c.Request.Method == "DELETE":
+			fail(c, 409, "Milestone ini menggunakan escrow blockchain.")
+			return 0, "", "", 0, "", false
+		}
+		return msID, title, status, amount, version, true
 	}
 	err = activeAgreementForProject(c.Request.Context(), tx, p.ID)
 	if errors.Is(err, errAgreementPending) {
@@ -775,7 +784,7 @@ func (a api) submitMilestoneProof(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if status != "Didanai (simulasi)" && status != "Perlu revisi" {
+	if status != "Didanai (simulasi)" && status != "Didanai (testnet)" && status != "Perlu revisi" {
 		fail(c, 409, "Bukti hasil hanya dapat dikirim saat milestone aktif atau perlu revisi.")
 		return
 	}

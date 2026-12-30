@@ -7,7 +7,7 @@ SELECT u.id,u.role FROM users u JOIN google_accounts g ON g.user_id=u.id WHERE g
 -- name: LinkGoogle :exec
 INSERT INTO google_accounts(subject,user_id) VALUES ($1,$2);
 -- name: NewSession :exec
-INSERT INTO sessions(digest,user_id,expires_at) VALUES ($1,$2,NOW() + make_interval(days => $3::int));
+INSERT INTO sessions(digest,user_id,expires_at) VALUES ($1,$2,NOW() + make_interval(days => sqlc.arg(days)::int));
 -- name: EndSession :exec
 DELETE FROM sessions WHERE digest=$1 OR expires_at<=NOW();
 -- name: Profile :one

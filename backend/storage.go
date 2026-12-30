@@ -79,7 +79,7 @@ func (a api) uploadMilestoneProof(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if status != "Didanai (simulasi)" && status != "Perlu revisi" && status != "Menunggu tinjauan" {
+	if status != "Didanai (simulasi)" && status != "Didanai (testnet)" && status != "Perlu revisi" && status != "Menunggu tinjauan" {
 		fail(c, 409, "Bukti hanya dapat dikirim setelah milestone didanai.")
 		return
 	}
@@ -96,7 +96,7 @@ func (a api) uploadMilestoneProof(c *gin.Context) {
 	req.Header.Set("Authorization", "Bearer "+serviceKey)
 	req.Header.Set("apikey", serviceKey)
 	req.Header.Set("Content-Type", mimeType)
-	req.Header.Set("x-upsert", "true")
+	req.Header.Set("x-upsert", "false")
 
 	client := &http.Client{Timeout: 20 * time.Second}
 	resp, err := client.Do(req)
@@ -110,7 +110,14 @@ func (a api) uploadMilestoneProof(c *gin.Context) {
 		return
 	}
 
-	publicURL := fmt.Sprintf("%s/storage/v1/object/public/%s/%s", supabaseURL, bucket, objectPath)
+	var eid int64
+	if failed(c, tx.QueryRowContext(ctx, "INSERT INTO milestone_evidence(project_id,milestone_id,user_id,evidence_url,evidence_note,storage_path,mime_type,created_at) VALUES($1,$2,$3,'',$4,$5,$6,NOW()) RETURNING id", project(c).ID, msID, user(c).ID, note, bucket+"/"+objectPath, mimeType).Scan(&eid)) {
+		return
+	}
+	publicURL := fmt.Sprintf("/api/evidence/%d", eid)
+	if _, err = tx.ExecContext(ctx, "UPDATE milestone_evidence SET evidence_url=$1 WHERE id=$2", publicURL, eid); failed(c, err) {
+		return
+	}
 	if _, err = tx.ExecContext(
 		ctx,
 		`UPDATE project_milestones

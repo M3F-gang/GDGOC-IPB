@@ -31,6 +31,7 @@ import RepositoryPanel from './components/workspace/RepositoryPanel'
 import AgreementPanel from './components/workspace/AgreementPanel'
 import ApplicationsPanel from './components/workspace/ApplicationsPanel'
 import MilestoneHistory from './components/workspace/MilestoneHistory'
+import { ReviewPanel } from './components/workspace/ReviewPanel'
 import { MilestoneTxBadge } from './components/workspace/MilestoneOnChainPanel'
 import WalletConnectControl from './components/workspace/WalletConnectControl'
 import './customer/customer.css'
@@ -430,7 +431,7 @@ export default function Freelancer() {
                             ? 4
                             : activeProject.milestones.some((m) => m.status === 'Menunggu tinjauan')
                               ? 3
-                              : activeProject.milestones.some((m) => m.status === 'Didanai (simulasi)' || m.status === 'Perlu revisi')
+                              : activeProject.milestones.some((m) => m.status === 'Didanai (testnet)' || m.status === 'Didanai (simulasi)' || m.status === 'Perlu revisi')
                                 ? 2
                                 : 1
                         return (
@@ -467,7 +468,7 @@ export default function Freelancer() {
                         <p className="fl-sub">Proyek ini belum memiliki rincian milestone.</p>
                       ) : (
                         activeProject.milestones.map((m, idx) => {
-                          const canSubmit = m.status === 'Didanai (simulasi)' || m.status === 'Perlu revisi'
+                          const canSubmit = m.status === 'Didanai (testnet)' || m.status === 'Didanai (simulasi)' || m.status === 'Perlu revisi'
                           const draft = proofInputs[m.id] ?? { url: m.evidence_url, note: m.evidence_note }
                           const isBusy = busyMilestoneId === m.id
 
@@ -497,6 +498,7 @@ export default function Freelancer() {
                                 chainId={m.chain_id}
                                 walletAddress={m.wallet_address}
                               />
+                              <ReviewPanel path={'/api/projects/'+activeProject.id+'/milestones/'+m.id} upload={canSubmit}/>
                               <MilestoneHistory projectId={activeProject.id} milestoneId={m.id} />
                               {canSubmit && (
                                 <form className="fl-inline-form" onSubmit={(e) => void handleSubmitProof(e, m.id)}>

@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 type Dispute = { id: number; project_name: string; milestone_title: string; state: string; reason: string; assigned_admin: number | null; decision: string }
-type Detail = { evidence: { id: number; url: string; note: string }[]; revisions: { id: number; note: string }[]; agreements: { id: number; version: number; state: string; snapshot: unknown }[]; events: { id: number; action: string; note: string }[] }
+import EscrowActions, { type Escrow } from '../workspace/EscrowActions'
+import { ReviewPanel } from '../workspace/ReviewPanel'
+type Detail = { escrow?: Escrow; evidence: { id: number; url: string; note: string }[]; revisions: { id: number; note: string }[]; agreements: { id: number; version: number; state: string; snapshot: unknown }[]; events: { id: number; action: string; note: string }[] }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init)
@@ -33,7 +35,7 @@ export function LiveDisputes() {
     {disputes.error && <p role="alert">{disputes.error.message}</p>}
     {disputes.data?.length === 0 && <p className="mt-4">Belum ada sengketa.</p>}
     <div className="mt-4 grid gap-4 md:grid-cols-2">
-      <div className="space-y-2">{disputes.data?.map(item => <button type="button" key={item.id} onClick={() => { setSelected(item.id); mutation.reset() }} className={`w-full rounded-lg border p-3 text-left ${selected === item.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200'}`}>
+      <div className="space-y-2">{disputes.data?.map(item => <button type="button" key={item.id} onClick={() => { setSelected(item.id);setDecision('');setOutcome('review');mutation.reset() }} className={`w-full rounded-lg border p-3 text-left ${selected === item.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200'}`}>
         <strong>#{item.id} · {item.project_name}</strong><span className="block text-sm">{item.milestone_title} · {item.state}</span>
       </button>)}</div>
       {current && <div className="min-w-0 rounded-lg border border-slate-200 p-4">
@@ -46,7 +48,9 @@ export function LiveDisputes() {
           <details><summary className="cursor-pointer font-semibold">Riwayat penanganan</summary>{detail.data.events.map(e => <p key={e.id}>{e.action} {e.note}</p>)}</details>
         </div>}
         {current.state === 'open' && <button type="button" className="mt-4 rounded bg-blue-700 px-4 py-2 text-white" disabled={mutation.isPending} onClick={() => mutation.mutate({ action: 'claim' })}>Ambil sengketa</button>}
-        {current.state === 'in_review' && current.assigned_admin === me.data?.id && <form className="mt-4 space-y-3" onSubmit={event => { event.preventDefault(); mutation.mutate({ action: 'resolve', body: { decision, outcome } }) }}>
+        {current.state === 'in_review' && current.assigned_admin === me.data?.id && <ReviewPanel admin path={'/api/admin/disputes/'+current.id}/>}
+        {current.assigned_admin === me.data?.id && detail.data?.escrow?.state==='disputed' && <EscrowActions key={current.id} path={'/api/admin/disputes/'+current.id} status={current.state} dispute={detail.data.escrow}/>}
+        {current.state==='in_review' && current.assigned_admin===me.data?.id && detail.data && !detail.data.escrow?.state && <form className="mt-4 space-y-3" onSubmit={event => { event.preventDefault(); mutation.mutate({ action: 'resolve', body: { decision, outcome } }) }}>
           <label className="block font-semibold" htmlFor="dispute-decision">Keputusan</label><textarea id="dispute-decision" required maxLength={1000} value={decision} onChange={event => setDecision(event.target.value)} className="w-full rounded border border-slate-300 p-2" />
           <label className="block" htmlFor="dispute-outcome">Tindak lanjut</label><select id="dispute-outcome" value={outcome} onChange={event => setOutcome(event.target.value)} className="w-full rounded border border-slate-300 p-2"><option value="review">Kembalikan untuk tinjauan</option><option value="revision">Minta revisi</option></select>
           <button className="rounded bg-blue-700 px-4 py-2 text-white" disabled={mutation.isPending}>Simpan keputusan</button>

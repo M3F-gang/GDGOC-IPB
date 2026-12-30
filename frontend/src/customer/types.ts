@@ -13,7 +13,7 @@ export type CustomerTab =
 
 export type MilestoneStatus =
   | 'Menunggu pendanaan'
-  | 'Didanai (simulasi)'
+  | 'Didanai (testnet)' | 'Dikembalikan' | 'Didanai (simulasi)'
   | 'Menunggu tinjauan'
   | 'Perlu revisi'
   | 'Sengketa terbuka'

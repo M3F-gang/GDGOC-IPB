@@ -278,7 +278,7 @@ func (a api) updateMilestone(c *gin.Context) {
 		`SELECT m.id, m.title, m.deliverable, m.criteria, m.amount, m.due_date, m.status, p.agreement_version
 		 FROM project_milestones m
 		 JOIN projects p ON p.id = m.project_id
-		 WHERE m.id = $1 AND m.project_id = $2 FOR UPDATE`,
+		 WHERE m.id = $1 AND m.project_id = $2 AND NOT EXISTS (SELECT 1 FROM milestone_escrows e WHERE e.milestone_id=m.id) FOR UPDATE`,
 		msID, project(c).ID,
 	).Scan(&cur.ID, &cur.Title, &cur.Deliverable, &cur.Criteria, &cur.Amount, &cur.DueDate, &cur.Status, &version)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -289,6 +289,10 @@ func (a api) updateMilestone(c *gin.Context) {
 		return
 	}
 
+	if cur.Status != "Menunggu pendanaan" {
+		fail(c, 409, "Milestone yang didanai tidak dapat diubah.")
+		return
+	}
 	if in.Title != nil {
 		next := strings.TrimSpace(*in.Title)
 		if next == "" || utf8.RuneCountInString(next) > 160 {

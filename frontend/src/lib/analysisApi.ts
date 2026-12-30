@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Agreement, Analysis } from '../types/analysis'
 
@@ -21,6 +22,9 @@ export function useAnalyses(projectId: number | null) {
     queryKey: ['api', 'agreement', projectId],
     queryFn: ({ signal }) => request<Agreement>(base + '/agreements/active', { signal }),
   })
+  const [choice, choose] = useState(0)
+  const targets = agreement.data?.targets ?? []
+  const target = targets.find(t => t.id === choice) ?? (targets.length === 1 ? targets[0] : undefined)
   const jobs = useQuery({
     ...options,
     queryKey: jobsKey(projectId),
@@ -40,7 +44,7 @@ export function useAnalyses(projectId: number | null) {
     mutationFn: (message_id: number) => request<{ id: number }>(base + '/analyses', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message_id }),
+      body: JSON.stringify({ message_id, milestone_id: target?.id }),
     }),
     onSuccess: async ({ id }, message_id) => {
       const queryKey = jobsKey(projectId)
@@ -52,8 +56,8 @@ export function useAnalyses(projectId: number | null) {
       ])
     },
   })
-  const byMessage = new Map(jobs.data?.map(job => [job.message_id, job]))
-  return { projectId, agreement, jobs, consent, start, byMessage }
+  const byMessage = new Map(jobs.data?.filter(job => !target || !job.freelancer_id || job.freelancer_id === target.freelancer_id).map(job => [job.message_id, job]))
+  return { choose, target, targets, projectId, agreement, jobs, consent, start, byMessage }
 }
 
 export type ProjectAnalysis = ReturnType<typeof useAnalyses>
