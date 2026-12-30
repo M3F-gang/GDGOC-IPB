@@ -22,6 +22,8 @@ import { useProfile } from '../accounts'
 import { TrustBridgeLogo } from '../components/brand/TrustBridgeLogo'
 import AgreementPanel from '../components/workspace/AgreementPanel'
 import ProjectPdfModal from '../components/workspace/ProjectPdfModal'
+import WalletConnectControl from '../components/workspace/WalletConnectControl'
+import { shortenAddress, txExplorerUrl } from '../lib/web3Config'
 import {
   toCandidateProfile,
   toCustomerProjectState,
@@ -764,6 +766,8 @@ export default function CustomerPage() {
               </label>
             )}
 
+            <WalletConnectControl enabled={isLoggedIn} roleHint="client" />
+
             <button
               type="button"
               className="tbc-icon-btn"
@@ -962,6 +966,16 @@ export default function CustomerPage() {
                             <span className={m.status === 'Disetujui' ? 'tbc-status tbc-status-ok' : m.status === 'Sengketa terbuka' ? 'tbc-status tbc-status-danger' : 'tbc-status tbc-status-info'}>
                               {m.status}
                             </span>
+                            {m.txHash && (
+                              <a
+                                href={txExplorerUrl(m.chainId, m.txHash)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="block mt-1 text-[11.5px] font-semibold text-[#006b82] underline"
+                              >
+                                Tx {shortenAddress(m.txHash)}
+                              </a>
+                            )}
                           </td>
                           <td><strong>{formatRupiah(m.amount)}</strong></td>
                         </tr>

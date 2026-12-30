@@ -31,6 +31,8 @@ import RepositoryPanel from './components/workspace/RepositoryPanel'
 import AgreementPanel from './components/workspace/AgreementPanel'
 import ApplicationsPanel from './components/workspace/ApplicationsPanel'
 import MilestoneHistory from './components/workspace/MilestoneHistory'
+import { MilestoneTxBadge } from './components/workspace/MilestoneOnChainPanel'
+import WalletConnectControl from './components/workspace/WalletConnectControl'
 import './customer/customer.css'
 import './Freelancer.css'
 
@@ -338,7 +340,8 @@ export default function Freelancer() {
               {`Terhubung sebagai ${displayName} · Tarif ${formatRp(flProfile.rate)} / fitur`}
             </span>
           </div>
-          <div className="tbc-topbar-actions">
+          <div className="tbc-topbar-actions flex flex-wrap items-center gap-2">
+            <WalletConnectControl enabled={Boolean(account)} roleHint="freelancer" />
             <Link to="/freelancer/profil" className="tbc-btn tbc-btn-secondary">
               Profil Jasa
             </Link>
@@ -471,6 +474,11 @@ export default function Freelancer() {
                               {m.client_feedback && (
                                 <small><strong>Catatan klien:</strong> {m.client_feedback}</small>
                               )}
+                              <MilestoneTxBadge
+                                txHash={m.tx_hash}
+                                chainId={m.chain_id}
+                                walletAddress={m.wallet_address}
+                              />
                               <MilestoneHistory projectId={activeProject.id} milestoneId={m.id} />
                               {canSubmit && (
                                 <form className="fl-inline-form" onSubmit={(e) => void handleSubmitProof(e, m.id)}>
@@ -584,7 +592,13 @@ export default function Freelancer() {
                 <div className="fl-chat-head">
                   <div className="fl-chat-title-group">
                     <h2>{resolvedApiProjectId !== null ? `Chat Proyek (#${resolvedApiProjectId})` : 'Chat Proyek'}</h2>
-                    <span className="fl-live-pill is-live">Live</span>
+                    <span className="fl-live-pill is-live">
+                      {liveMessagesQuery.transportMode === 'realtime'
+                        ? 'Realtime'
+                        : liveMessagesQuery.transportMode === 'connecting'
+                          ? 'Menghubungkan...'
+                          : 'Live (Polling)'}
+                    </span>
                   </div>
                   <select
                     aria-label="Pilih proyek chat server"
@@ -823,7 +837,9 @@ export default function Freelancer() {
           {section === 'pendapatan' && (
             <section className="fl-card">
               <h2>Ringkasan Pendapatan Simulasi</h2>
-              <p className="fl-sub">Dihitung langsung dari milestone proyek aktif akun Anda (bukan dana riil).</p>
+              <p className="fl-sub">
+                Dihitung langsung dari milestone proyek aktif akun Anda (bukan dana riil). Untuk menerima pencairan mUSDC testnet dari klien lewat smart contract <code>release()</code>, pastikan tombol <strong>Hubungkan Wallet</strong> di kanan atas sudah terhubung ke akun MetaMask Base Sepolia Anda.
+              </p>
               <div className="fl-earn-grid">
                 <div className="fl-earn-box"><span>Dana Dilepas (Disetujui)</span><strong>{formatRp(totalReleased)}</strong></div>
                 <div className="fl-earn-box"><span>Tertahan di Escrow Simulasi</span><strong>{formatRp(totalEscrow)}</strong></div>

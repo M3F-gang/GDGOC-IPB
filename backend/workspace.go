@@ -35,16 +35,20 @@ type workspaceClause struct {
 }
 
 type workspaceMilestone struct {
-	ID             int64  `json:"id"`
-	Title          string `json:"title"`
-	Deliverable    string `json:"deliverable"`
-	Criteria       string `json:"criteria"`
-	Amount         uint32 `json:"amount"`
-	DueDate        string `json:"due_date"`
-	Status         string `json:"status"`
-	EvidenceURL    string `json:"evidence_url"`
-	EvidenceNote   string `json:"evidence_note"`
-	ClientFeedback string `json:"client_feedback"`
+	ID             int64      `json:"id"`
+	Title          string     `json:"title"`
+	Deliverable    string     `json:"deliverable"`
+	Criteria       string     `json:"criteria"`
+	Amount         uint32     `json:"amount"`
+	DueDate        string     `json:"due_date"`
+	Status         string     `json:"status"`
+	EvidenceURL    string     `json:"evidence_url"`
+	EvidenceNote   string     `json:"evidence_note"`
+	ClientFeedback string     `json:"client_feedback"`
+	TxHash         string     `json:"tx_hash"`
+	WalletAddress  string     `json:"wallet_address"`
+	ChainID        int64      `json:"chain_id"`
+	TxVerifiedAt   *time.Time `json:"tx_verified_at,omitempty"`
 }
 
 type workspaceEvent struct {
@@ -69,7 +73,9 @@ type workspaceProject struct {
 	OfferVersion       uint32               `json:"offer_version"`
 	OfferStatus        string               `json:"offer_status"`
 	ClientName         string               `json:"client_name"`
+	ClientWallet       string               `json:"client_wallet"`
 	FreelancerLabel    string               `json:"freelancer_label"`
+	FreelancerWallet   string               `json:"freelancer_wallet"`
 	HasFreelancer      bool                 `json:"has_freelancer"`
 	CreatedAt          time.Time            `json:"created_at"`
 	Clauses            []workspaceClause    `json:"clauses"`
@@ -314,7 +320,7 @@ func (a api) getWorkspaceProjectDetail(c *gin.Context) {
 func (a api) hydrateWorkspaceProject(ctx context.Context, p *workspaceProject) error {
 	mRows, err := a.pool.QueryContext(
 		ctx,
-		`SELECT u.role, u.name, COALESCE(f.display_name, '')
+		`SELECT u.role, u.name, COALESCE(f.display_name, ''), COALESCE(u.wallet_address, '')
 		 FROM members m
 		 JOIN users u ON u.id = m.user_id
 		 LEFT JOIN freelancer_profiles f ON f.user_id = u.id
@@ -328,18 +334,23 @@ func (a api) hydrateWorkspaceProject(ctx context.Context, p *workspaceProject) e
 	defer mRows.Close()
 	freelancers := make([]string, 0)
 	for mRows.Next() {
-		var role, name, displayName string
-		if err := mRows.Scan(&role, &name, &displayName); err != nil {
+		var role, name, displayName, wallet string
+		if err := mRows.Scan(&role, &name, &displayName, &wallet); err != nil {
 			return err
 		}
+		cleanWallet := strings.ToLower(strings.TrimSpace(wallet))
 		if role == "Pelanggan biasa" && p.ClientName == "" {
 			p.ClientName = name
+			p.ClientWallet = cleanWallet
 		}
 		if role == "Freelancer" {
 			if strings.TrimSpace(displayName) != "" {
 				freelancers = append(freelancers, displayName)
 			} else {
 				freelancers = append(freelancers, name)
+			}
+			if p.FreelancerWallet == "" && cleanWallet != "" {
+				p.FreelancerWallet = cleanWallet
 			}
 		}
 	}
@@ -379,7 +390,8 @@ func (a api) hydrateWorkspaceProject(ctx context.Context, p *workspaceProject) e
 	msRows, err := a.pool.QueryContext(
 		ctx,
 		`SELECT id, title, deliverable, criteria, amount, due_date, status,
-		        evidence_url, evidence_note, client_feedback
+		        evidence_url, evidence_note, client_feedback,
+		        tx_hash, wallet_address, chain_id, tx_verified_at
 		 FROM project_milestones
 		 WHERE project_id = $1
 		 ORDER BY id ASC`,
@@ -391,11 +403,17 @@ func (a api) hydrateWorkspaceProject(ctx context.Context, p *workspaceProject) e
 	defer msRows.Close()
 	for msRows.Next() {
 		var ms workspaceMilestone
+		var txVerifiedAt sql.NullTime
 		if err := msRows.Scan(
 			&ms.ID, &ms.Title, &ms.Deliverable, &ms.Criteria, &ms.Amount,
 			&ms.DueDate, &ms.Status, &ms.EvidenceURL, &ms.EvidenceNote, &ms.ClientFeedback,
+			&ms.TxHash, &ms.WalletAddress, &ms.ChainID, &txVerifiedAt,
 		); err != nil {
 			return err
+		}
+		if txVerifiedAt.Valid {
+			t := txVerifiedAt.Time
+			ms.TxVerifiedAt = &t
 		}
 		p.Milestones = append(p.Milestones, ms)
 	}

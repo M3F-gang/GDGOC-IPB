@@ -102,5 +102,6 @@ func (a api) postMessage(c *gin.Context) {
 	if failed(c, err) {
 		return
 	}
+	a.notifyChatRealtime(p.ID, m.ID)
 	c.JSON(201, m)
 }
