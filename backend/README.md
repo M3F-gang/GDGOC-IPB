@@ -1,6 +1,6 @@
 ﻿# TrustBridge API
 
-Gunakan database khusus TrustBridge pada server MySQL 8.0.30 Laragon di 127.0.0.1 port 3306. Untuk instalasi baru, salin backend/.env.example ke backend/.env lalu sesuaikan MYSQL_DSN. Skrip PowerShell membaca file ini jika variabel belum diatur. Migrasi berjalan otomatis saat API dimulai. Untuk HTTPS gunakan COOKIE_SECURE=true.
+Backend menggunakan **PostgreSQL (Supabase)** melalui driver `pgx/v5/stdlib`. Untuk instalasi baru, salin `backend/.env.example` ke `backend/.env` lalu sesuaikan `DATABASE_URL`. Skrip PowerShell membaca file ini jika variabel belum diatur. Migrasi Goose (`001`–`017`) berjalan otomatis saat API dimulai. Untuk HTTPS gunakan `COOKIE_SECURE=true`.
 
 Dari direktori TrustBridge, jalankan di dua terminal PowerShell.
 
@@ -28,6 +28,28 @@ Tombol Google tersedia di halaman masuk umum dan pendaftaran pelanggan. API meme
 Pelanggan dan freelancer masuk melalui `/login`. Freelancer yang baru mendaftar atau belum memiliki profil jasa akan diarahkan ke `/freelancer/profil`. Endpoint `PUT /api/freelancer/profile` menyimpan keahlian, tarif dasar per fitur dalam rupiah, deskripsi jasa sepanjang 20–1.000 karakter, dan URL portofolio HTTP atau HTTPS. Validasi hanya memeriksa format tautan. Setelah penyimpanan berhasil, profil langsung aktif dan dapat diubah dari dashboard.
 
 Jika profil belum lengkap, `GET /api/me` tidak memuat objek `freelancer`, akses API proyek ditolak dan akun belum bisa menerima undangan. Ketentuan ini berlaku juga untuk akun freelancer lama. Data proyek sebelumnya tetap tersimpan.
+
+## Upload Bukti Milestone (Supabase Storage)
+
+Endpoint `POST /api/projects/{id}/milestones/{milestoneId}/proof/upload` menerima `multipart/form-data` dengan field `file` (wajib, maks. 10 MB) dan `evidence_note` (opsional, maks. 1.000 karakter). Backend memeriksa magic-byte file (`image/png`, `image/jpeg`, `image/webp`, `application/pdf`), mengunggahnya ke Supabase Storage bucket `SUPABASE_STORAGE_BUCKET` (default `milestone-evidence`), lalu menyimpan URL publiknya pada `project_milestones.evidence_url` dan mengubah status milestone menjadi `Menunggu tinjauan`.
+
+Variabel environment yang diperlukan di `backend/.env`:
+
+```env
+SUPABASE_URL=https://<project-ref>.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=
+SUPABASE_STORAGE_BUCKET=milestone-evidence
+```
+
+## Sinkronisasi Transaksi Crypto (Base Sepolia / Polygon Amoy)
+
+Migrasi `017_crypto_escrow.sql` menambahkan kolom `tx_hash`, `wallet_address`, `chain_id`, dan `tx_verified_at` pada `project_milestones` beserta unique index parsial `(chain_id, LOWER(tx_hash)) WHERE tx_hash <> ''` untuk mencegah replay transaksi.
+
+Endpoint `POST /api/projects/{id}/milestones/{milestoneId}/crypto/verify` memanggil `eth_getTransactionReceipt` ke RPC blockchain sebelum mengubah status milestone:
+
+- **Chain didukung:** Base Sepolia (`84532`, default `https://sepolia.base.org`) dan Polygon Amoy (`80002`, default `https://rpc-amoy.polygon.technology`).
+- **Action:** `fund` (`Menunggu pendanaan` → `Didanai (simulasi)`) atau `release` (`Menunggu tinjauan` → `Disetujui`).
+- **Override RPC opsional:** `BASE_SEPOLIA_RPC_URL` dan `POLYGON_AMOY_RPC_URL`.
 
 ## Tes backend
 
