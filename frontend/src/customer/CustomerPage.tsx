@@ -1,29 +1,35 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  Bell,
+  Briefcase,
   CheckSquare,
+  CreditCard,
   FileCheck2,
   FilePlus2,
   FolderKanban,
+  Heart,
   Home,
-  LogOut,
+  LayoutDashboard,
   MessageSquareText,
-  PanelLeftClose,
-  PanelLeftOpen,
-  RefreshCw,
   RotateCcw,
   ScanEye,
-  User,
+  Search,
+  Star,
   UserCircle2,
-  UserSearch,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { useAccountAction, useProfile } from '../accounts'
+import { useProfile } from '../accounts'
+import { TrustBridgeLogo } from '../components/brand/TrustBridgeLogo'
+import AgreementPanel from '../components/workspace/AgreementPanel'
+import ProjectPdfModal from '../components/workspace/ProjectPdfModal'
 import {
   toCandidateProfile,
   toCustomerProjectState,
   useApproveMilestone,
   useApproveOffer,
+  useCreateMilestone,
   useCreateWorkspaceProject,
+  useDeleteMilestone,
   useDisputeMilestone,
   useFreelancers,
   useFundMilestone,
@@ -32,11 +38,11 @@ import {
   useRemoveFreelancerMember,
   useRequestMilestoneRevision,
   useToggleOfferSelection,
+  useUpdateAgreement,
+  useUpdateMilestone,
   useWorkspaceProjects,
   type FreelancerDirectoryItem,
 } from '../lib/workspaceApi'
-import ProjectPdfModal from '../components/workspace/ProjectPdfModal'
-import AgreementPanel from '../components/workspace/AgreementPanel'
 import {
   formatRupiah,
   INITIAL_WORKSPACE_STATE,
@@ -46,6 +52,7 @@ import ChatOfferTab from './components/ChatOfferTab'
 import CustomerProfileTab from './components/CustomerProfileTab'
 import NewProjectTab from './components/NewProjectTab'
 import ObserverPageTab from './components/ObserverPageTab'
+import OffersInboxTab from './components/OffersInboxTab'
 import ProjectApprovalTab from './components/ProjectApprovalTab'
 import ProjectsListTab from './components/ProjectsListTab'
 import type {
@@ -58,64 +65,102 @@ import './customer.css'
 
 const PROFILE_STORAGE_KEY = 'trustbridge-customer-profile-v1'
 const NOTICE_KEY = 'trustbridge-customer-ai-notice-seen'
-const SIDEBAR_KEY = 'trustbridge-customer-sidebar-open'
+const READ_COUNTS_KEY = 'trustbridge-customer-read-counts-v1'
 
 type NavEntry = {
+  key: string
   id: CustomerTab
   label: string
   subtitle: string
   icon: typeof MessageSquareText
+  scrollTo?: string
 }
 
-const GLOBAL_NAV: NavEntry[] = [
+const PRIMARY_NAV: NavEntry[] = [
   {
+    key: 'beranda',
+    id: 'daftar',
+    label: 'Beranda',
+    subtitle: 'Kelola seluruh proyek aktif dan selesai milik Anda.',
+    icon: LayoutDashboard,
+  },
+  {
+    key: 'proyek-saya',
     id: 'daftar',
     label: 'Proyek Saya',
-    subtitle: 'Kelola seluruh proyek aktif dan selesai milik Anda langsung dari server.',
+    subtitle: 'Daftar seluruh proyek yang Anda buat dan kelola.',
     icon: FolderKanban,
+    scrollTo: 'projects-list-heading',
   },
   {
-    id: 'kandidat',
-    label: 'Cari Kandidat',
-    subtitle: 'Temukan freelancer terdaftar beserta keahlian dan tarif dasarnya.',
-    icon: UserSearch,
-  },
-  {
+    key: 'buat',
     id: 'buat',
     label: 'Buat Proyek',
     subtitle: 'Susun ruang lingkup awal, anggaran, dan batas revisi sebelum deal.',
     icon: FilePlus2,
   },
   {
-    id: 'profil',
-    label: 'Profil Saya',
-    subtitle: 'Kelola informasi kontak dan preferensi proyek Anda.',
-    icon: User,
+    key: 'kandidat',
+    id: 'kandidat',
+    label: 'Cari Freelancer',
+    subtitle: 'Temukan freelancer terdaftar beserta keahlian dan tarif dasarnya.',
+    icon: Search,
+  },
+  {
+    key: 'penawaran',
+    id: 'penawaran',
+    label: 'Penawaran Masuk',
+    subtitle: 'Lihat, bandingkan, dan pilih penawaran kandidat untuk proyek Anda.',
+    icon: Briefcase,
+  },
+  {
+    key: 'milestone',
+    id: 'proyek',
+    label: 'Milestone & Persetujuan',
+    subtitle: 'Pantau hasil pekerjaan, periksa bukti, dan berikan keputusan pada setiap milestone.',
+    icon: CheckSquare,
+  },
+  {
+    key: 'pembayaran',
+    id: 'pembayaran',
+    label: 'Pembayaran',
+    subtitle: 'Ringkasan dana simulasi escrow dan status pelepasan per milestone.',
+    icon: CreditCard,
   },
 ]
 
-const PROJECT_NAV: NavEntry[] = [
+const SECONDARY_NAV: NavEntry[] = [
   {
+    key: 'pesan',
     id: 'chat',
-    label: 'Chat & Penawaran',
+    label: 'Pesan & Diskusi',
     subtitle: 'Diskusikan permintaan dan pilih fitur tambahan sebelum biaya berubah.',
     icon: MessageSquareText,
   },
   {
-    id: 'proyek',
-    label: 'Milestone & Persetujuan',
-    subtitle: 'Periksa bukti hasil kerja, setujui milestone, atau catat revisi.',
-    icon: CheckSquare,
-  },
-  {
+    key: 'pengamat',
     id: 'pengamat',
     label: 'Pengamat Klien',
-    subtitle: 'Ringkasan progres dalam bahasa awam berdasarkan catatan resmi.',
+    subtitle: 'Ringkasan progres repository & milestone dalam bahasa awam.',
     icon: ScanEye,
+  },
+  {
+    key: 'favorit',
+    id: 'favorit',
+    label: 'Favorit Freelancer',
+    subtitle: 'Freelancer yang sudah Anda undang atau simpan untuk proyek.',
+    icon: Heart,
+  },
+  {
+    key: 'ulasan',
+    id: 'ulasan',
+    label: 'Ulasan & Rating',
+    subtitle: 'Pantau proyek selesai yang siap diberi ulasan kerja.',
+    icon: Star,
   },
 ]
 
-const ALL_NAV = [...GLOBAL_NAV, ...PROJECT_NAV]
+const ALL_NAV = [...PRIMARY_NAV, ...SECONDARY_NAV]
 
 function loadSavedProfile(): CustomerProfile {
   try {
@@ -127,6 +172,15 @@ function loadSavedProfile(): CustomerProfile {
     }
   } catch {
     return INITIAL_WORKSPACE_STATE.profile
+  }
+}
+
+function loadReadCounts(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem(READ_COUNTS_KEY)
+    return raw ? (JSON.parse(raw) as Record<string, number>) : {}
+  } catch {
+    return {}
   }
 }
 
@@ -143,7 +197,6 @@ function formatShortTime(value: string): string {
 
 export default function CustomerPage() {
   const { data: account } = useProfile()
-  const accountAction = useAccountAction()
   const isLoggedIn = Boolean(account)
 
   const [activeTab, setActiveTab] = useState<CustomerTab>('daftar')
@@ -151,16 +204,11 @@ export default function CustomerPage() {
   const [candidateFilters, setCandidateFilters] = useState({ q: '', maxRate: 0 })
   const [observerByProject, setObserverByProject] = useState<Record<string, ObserverAnswer[]>>({})
   const [savedProfile, setSavedProfile] = useState<CustomerProfile>(loadSavedProfile)
+  const [readCounts, setReadCounts] = useState<Record<string, number>>(loadReadCounts)
+  const [searchQuery, setSearchQuery] = useState('')
   const [pdfOpen, setPdfOpen] = useState(false)
   const [busyMilestoneId, setBusyMilestoneId] = useState<string | null>(null)
   const [busyUserId, setBusyUserId] = useState<number | null>(null)
-  const [sidebarOpen, setSidebarOpen] = useState(() => {
-    try {
-      return window.localStorage.getItem(SIDEBAR_KEY) !== '0'
-    } catch {
-      return true
-    }
-  })
   const [noticeOpen, setNoticeOpen] = useState(() => {
     try {
       return window.localStorage.getItem(NOTICE_KEY) !== '1'
@@ -182,33 +230,6 @@ export default function CustomerPage() {
 
   const activeApiProjectId = activeApiProject?.id ?? null
 
-  useEffect(() => {
-    if (!activeApiProjectId) return
-    let cancelled = false
-    const key = String(activeApiProjectId)
-    fetch(`/api/projects/${activeApiProjectId}/repository/observations`)
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (cancelled || !data || !Array.isArray(data.answers)) return
-        const server: ObserverAnswer[] = data.answers.map((item: { id: number; question: string; answer: string; citations?: string[]; created_at: string }) => ({
-          id: `obs-${item.id}`,
-          question: item.question,
-          answer: item.answer,
-          citations: Array.isArray(item.citations) ? item.citations : [],
-          timestamp: formatShortTime(item.created_at),
-        }))
-        setObserverByProject((prev) => {
-          const local = prev[key] ?? []
-          const serverIds = new Set(server.map((item) => item.id))
-          return { ...prev, [key]: [...local.filter((item) => !serverIds.has(item.id)), ...server] }
-        })
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [activeApiProjectId])
-
   const freelancersQuery = useFreelancers(isLoggedIn, {
     projectId: activeApiProjectId,
     q: candidateFilters.q,
@@ -217,6 +238,10 @@ export default function CustomerPage() {
   const rawFreelancers = useMemo(() => freelancersQuery.data ?? [], [freelancersQuery.data])
 
   const createProjectMut = useCreateWorkspaceProject()
+  const updateAgreementMut = useUpdateAgreement()
+  const createMilestoneMut = useCreateMilestone()
+  const updateMilestoneMut = useUpdateMilestone()
+  const deleteMilestoneMut = useDeleteMilestone()
   const inviteMut = useInviteFreelancerById()
   const removeMemberMut = useRemoveFreelancerMember()
   const fundMut = useFundMilestone()
@@ -229,6 +254,44 @@ export default function CustomerPage() {
   const offerBusy = toggleOfferMut.isPending || approveOfferMut.isPending || rejectOfferMut.isPending
 
   useEffect(() => {
+    if (!activeApiProjectId) return
+    let cancelled = false
+    const key = String(activeApiProjectId)
+    fetch(`/api/projects/${activeApiProjectId}/repository/observations`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !Array.isArray(data.answers)) return
+        const server: ObserverAnswer[] = data.answers.map(
+          (item: {
+            id: number
+            question: string
+            answer: string
+            citations?: string[]
+            created_at: string
+          }) => ({
+            id: `obs-${item.id}`,
+            question: item.question,
+            answer: item.answer,
+            citations: Array.isArray(item.citations) ? item.citations : [],
+            timestamp: formatShortTime(item.created_at),
+          }),
+        )
+        setObserverByProject((prev) => {
+          const local = prev[key] ?? []
+          const serverIds = new Set(server.map((item) => item.id))
+          return {
+            ...prev,
+            [key]: [...local.filter((item) => !serverIds.has(item.id)), ...server],
+          }
+        })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [activeApiProjectId])
+
+  useEffect(() => {
     document.title = 'Workspace Pelanggan | TrustBridge'
   }, [])
 
@@ -239,6 +302,14 @@ export default function CustomerPage() {
       // Abaikan jika localStorage diblokir browser.
     }
   }, [savedProfile])
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(READ_COUNTS_KEY, JSON.stringify(readCounts))
+    } catch {
+      // Abaikan jika localStorage diblokir browser.
+    }
+  }, [readCounts])
 
   useEffect(() => {
     if (!pdfOpen && !noticeOpen) return
@@ -260,16 +331,10 @@ export default function CustomerPage() {
     }
   }
 
-  function toggleSidebar() {
-    setSidebarOpen((prev) => {
-      const next = !prev
-      try {
-        window.localStorage.setItem(SIDEBAR_KEY, next ? '1' : '0')
-      } catch {
-        // Abaikan jika localStorage diblokir browser.
-      }
-      return next
-    })
+  function markThreadRead(projectId: string, msgCount: number) {
+    setReadCounts((prev) =>
+      (prev[projectId] ?? 0) >= msgCount ? prev : { ...prev, [projectId]: msgCount },
+    )
   }
 
   const effectiveProfile: CustomerProfile = useMemo(() => {
@@ -280,7 +345,10 @@ export default function CustomerPage() {
         savedProfile.displayName && savedProfile.displayName !== INITIAL_WORKSPACE_STATE.profile.displayName
           ? savedProfile.displayName
           : account.name,
-      email: savedProfile.email || account.email,
+      email:
+        savedProfile.email && savedProfile.email !== INITIAL_WORKSPACE_STATE.profile.email
+          ? savedProfile.email
+          : account.email,
     }
   }, [account, savedProfile])
 
@@ -307,6 +375,22 @@ export default function CustomerPage() {
     return mappedProjects[0]
   }, [activeApiProjectId, mappedProjects])
 
+  const fallbackProject: CustomerProjectState = activeProject ?? {
+    ...INITIAL_WORKSPACE_STATE.projects[0],
+    id: '0',
+    title: 'Belum ada proyek aktif',
+    freelancerLabel: '-',
+    milestones: [],
+    clauses: [],
+    approvals: [],
+    messages: [],
+    offerItems: [],
+    progressUpdates: [],
+    observerHistory: [],
+    candidates: mappedCandidates,
+    profile: effectiveProfile,
+  }
+
   const totalApprovedValue = activeProject
     ? activeProject.baseValue + activeProject.approvedAddonValue
     : 0
@@ -320,15 +404,35 @@ export default function CustomerPage() {
     activeApiProject?.offer_status === 'Menunggu persetujuan Anda'
       ? activeApiProject.offer_items.length
       : 0
-  const isProjectScopedTab = PROJECT_NAV.some((item) => item.id === activeTab)
-  const currentNav = ALL_NAV.find((n) => n.id === activeTab) ?? GLOBAL_NAV[0]
+  const totalUnreadMessages = mappedProjects.reduce(
+    (sum, p) => sum + Math.max(0, p.messages.length - (readCounts[p.id] ?? 0)),
+    0,
+  )
+  const totalNotifications = pendingOfferCount + pendingReviewCount
+  const isProjectScopedTab = activeTab === 'chat' || activeTab === 'proyek' || activeTab === 'pengamat'
+  const currentNav =
+    ALL_NAV.find((n) => n.id === activeTab) ??
+    (activeTab === 'profil'
+      ? {
+          key: 'profil',
+          id: 'profil' as CustomerTab,
+          label: 'Profil Saya',
+          subtitle: 'Kelola informasi akun dan preferensi Anda sebagai pelanggan.',
+          icon: UserCircle2,
+        }
+      : PRIMARY_NAV[0])
+
+  const displayName = effectiveProfile.displayName.trim() || 'Pelanggan'
+  const firstName = displayName.split(/\s+/)[0]
+  const initials = displayName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('')
 
   function handleSelectProject(projectIdStr: string) {
     const parsed = Number(projectIdStr)
-    if (Number.isFinite(parsed) && parsed > 0) {
-      setSelectedProjectId(parsed)
-    }
-    if (!isProjectScopedTab) setActiveTab('proyek')
+    if (Number.isFinite(parsed) && parsed > 0) setSelectedProjectId(parsed)
   }
 
   async function handleFundMilestone(milestoneId: string) {
@@ -379,12 +483,61 @@ export default function CustomerPage() {
     }
   }
 
+  async function handleUpdateAgreement(body: {
+    scope: string
+    budget: number
+    deadline: string
+    revision_quota: number
+  }) {
+    if (!activeApiProjectId) throw new Error('Buat proyek terlebih dahulu.')
+    await updateAgreementMut.mutateAsync({ projectId: activeApiProjectId, ...body })
+  }
+
+  async function handleCreateMilestone(body: {
+    title: string
+    deliverable: string
+    criteria: string
+    amount: number
+    due_date: string
+  }) {
+    if (!activeApiProjectId) throw new Error('Buat proyek terlebih dahulu.')
+    await createMilestoneMut.mutateAsync({ projectId: activeApiProjectId, ...body })
+  }
+
+  async function handleUpdateMilestone(
+    milestoneId: string,
+    body: {
+      title: string
+      deliverable: string
+      criteria: string
+      amount?: number
+      due_date: string
+    },
+  ) {
+    if (!activeApiProjectId) throw new Error('Buat proyek terlebih dahulu.')
+    await updateMilestoneMut.mutateAsync({
+      projectId: activeApiProjectId,
+      milestoneId: Number(milestoneId),
+      ...body,
+    })
+  }
+
+  async function handleDeleteMilestone(milestoneId: string) {
+    if (!activeApiProjectId) throw new Error('Buat proyek terlebih dahulu.')
+    await deleteMilestoneMut.mutateAsync({
+      projectId: activeApiProjectId,
+      milestoneId: Number(milestoneId),
+    })
+  }
+
   async function handleAskObserver(question: string) {
     if (!activeProject || !activeApiProjectId) {
       throw new Error('Pilih proyek terlebih dahulu.')
     }
     const response = await fetch(`/api/projects/${activeApiProjectId}/repository/observe`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question }),
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question }),
     })
     const data = await response.json().catch(() => null)
     if (!response.ok) {
@@ -403,19 +556,21 @@ export default function CustomerPage() {
       changedPaths.length > 6 && `+${changedPaths.length - 6} berkas berubah`,
       changedPaths.length === 0 && files.length > 0 && `${files.length} berkas diperiksa`,
     ].filter((item): item is string => Boolean(item))
-    const citations = Array.isArray(data.citations) && data.citations.length > 0 ? data.citations : fallbackCitations
+    const citations =
+      Array.isArray(data.citations) && data.citations.length > 0
+        ? data.citations
+        : fallbackCitations
     const entry: ObserverAnswer = {
-      id: typeof data.id === 'number' ? `obs-${data.id}` : `obs-local-${Date.now()}`,
+      id: data.id ? `obs-${data.id}` : 'obs-' + Date.now(),
       question,
-      answer: data.limitation ? `${data.answer}\n\n${data.limitation}` : data.answer,
+      answer: data.answer,
       citations,
-      timestamp: typeof data.created_at === 'string' ? formatShortTime(data.created_at) : formatNowShort(),
+      timestamp: formatNowShort(),
     }
-    setObserverByProject((prev) => {
-      const key = activeProject.id
-      const existing = prev[key] ?? []
-      return { ...prev, [key]: [entry, ...existing.filter((item) => item.id !== entry.id)] }
-    })
+    setObserverByProject((prev) => ({
+      ...prev,
+      [activeProject.id]: [entry, ...(prev[activeProject.id] ?? [])],
+    }))
   }
 
   async function handleToggleInvite(candidate: FreelancerDirectoryItem) {
@@ -438,6 +593,11 @@ export default function CustomerPage() {
     } finally {
       setBusyUserId(null)
     }
+  }
+
+  function handleToggleInviteById(candidateId: string) {
+    const target = rawFreelancers.find((f) => String(f.user_id) === candidateId)
+    if (target) void handleToggleInvite(target)
   }
 
   async function handleCreateDraftProject(payload: {
@@ -479,220 +639,157 @@ export default function CustomerPage() {
     await rejectOfferMut.mutateAsync(activeApiProjectId)
   }
 
-  function handleRefreshAll() {
-    void projectsQuery.refetch()
-    void freelancersQuery.refetch()
-  }
-
-  const profileFallbackProject: CustomerProjectState = activeProject ?? {
-    ...INITIAL_WORKSPACE_STATE.projects[0],
-    id: '0',
-    title: 'Belum ada proyek aktif',
-    freelancerLabel: '-',
-    milestones: [],
-    clauses: [],
-    approvals: [],
-    messages: [],
-    offerItems: [],
-    progressUpdates: [],
-    observerHistory: [],
-    candidates: mappedCandidates,
-    profile: effectiveProfile,
-  }
-
   function renderNavButton(item: NavEntry) {
     const Icon = item.icon
     const count =
-      item.id === 'chat'
-        ? pendingOfferCount
-        : item.id === 'proyek'
-          ? pendingReviewCount
-          : item.id === 'daftar'
-            ? mappedProjects.length
-            : 0
+      item.key === 'proyek-saya'
+        ? mappedProjects.length
+        : item.key === 'penawaran'
+          ? mappedCandidates.length
+          : item.key === 'milestone'
+            ? pendingReviewCount
+            : item.key === 'pesan'
+              ? totalUnreadMessages
+              : 0
+    const isActive =
+      item.key === 'beranda'
+        ? activeTab === 'daftar'
+        : item.key === 'proyek-saya'
+          ? false
+          : activeTab === item.id
+
     return (
       <button
-        key={item.id}
+        key={item.key}
         type="button"
         className="tbc-nav-item"
-        title={!sidebarOpen ? item.label : undefined}
         aria-label={item.label}
-        aria-current={activeTab === item.id ? 'page' : undefined}
-        onClick={() => setActiveTab(item.id)}
+        aria-current={isActive ? 'page' : undefined}
+        onClick={() => {
+          setActiveTab(item.id)
+          if (item.key === 'pesan' && activeProject) {
+            markThreadRead(activeProject.id, activeProject.messages.length)
+          }
+          if (item.scrollTo) {
+            window.setTimeout(() => {
+              document.getElementById(item.scrollTo!)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }, 60)
+          }
+        }}
       >
         <span className="tbc-nav-main">
           <Icon size={18} strokeWidth={1.9} className="tbc-nav-icon" aria-hidden="true" />
           <span className="tbc-nav-text">{item.label}</span>
         </span>
-        {count > 0 && (
-          <span className={item.id === 'daftar' ? 'tbc-nav-count is-neutral' : 'tbc-nav-count'}>
-            {count}
-          </span>
-        )}
+        {count > 0 && <span className="tbc-nav-count is-neutral">{count}</span>}
       </button>
     )
   }
 
-  function renderNoActiveProjectCard(title: string) {
-    return (
-      <section className="tbc-surface" aria-label={title}>
-        <div className="tbc-surface-pad grid gap-3 justify-items-start">
-          <h2 className="m-0 text-[15px] font-extrabold text-[#0f172a]">{title}</h2>
-          {projectsQuery.isPending ? (
-            <p role="status" className="m-0 text-[13px] text-[#475569]">
-              Memuat proyek dari server...
-            </p>
-          ) : projectsQuery.isError ? (
-            <>
-              <p role="alert" className="m-0 text-[13px] text-[#a11d12]">
-                {projectsQuery.error instanceof Error
-                  ? projectsQuery.error.message
-                  : 'Gagal memuat proyek dari server.'}
-              </p>
-              <button type="button" className="tbc-btn tbc-btn-secondary" onClick={() => void projectsQuery.refetch()}>
-                Coba lagi
-              </button>
-            </>
-          ) : (
-            <>
-              <p className="m-0 text-[13px] text-[#475569]">
-                Belum ada proyek aktif pada akun Anda. Buat proyek pertama untuk membuka tab ini.
-              </p>
-              <button type="button" className="tbc-btn tbc-btn-primary" onClick={() => setActiveTab('buat')}>
-                Buat proyek baru
-              </button>
-            </>
-          )}
-        </div>
-      </section>
-    )
-  }
-
   return (
-    <div className={sidebarOpen ? 'tbc-app' : 'tbc-app tbc-sidebar-collapsed'}>
+    <div className="tbc-app">
       <aside className="tbc-rail" aria-label="Menu workspace pelanggan">
         <div className="tbc-brand-row">
           <Link to="/" className="tbc-brand" title="TrustBridge Beranda">
-            {sidebarOpen ? (
-              <>trust<span>bridge</span></>
-            ) : (
-              <>t<span>b</span></>
-            )}
+            <TrustBridgeLogo tone="light" showWordmark size={32} />
+            <span className="tbc-role-pill">Pelanggan</span>
           </Link>
-          <button
-            type="button"
-            className="tbc-sidebar-toggle"
-            aria-label={sidebarOpen ? 'Ciutkan sidebar' : 'Perluas sidebar'}
-            aria-expanded={sidebarOpen}
-            title={sidebarOpen ? 'Ciutkan menu' : 'Perluas menu'}
-            onClick={toggleSidebar}
-          >
-            {sidebarOpen ? (
-              <PanelLeftClose size={17} strokeWidth={2} aria-hidden="true" />
-            ) : (
-              <PanelLeftOpen size={17} strokeWidth={2} aria-hidden="true" />
-            )}
-          </button>
         </div>
 
         <nav className="tbc-nav" aria-label="Menu utama pelanggan">
-          {GLOBAL_NAV.map(renderNavButton)}
-
+          {PRIMARY_NAV.map(renderNavButton)}
           <div className="tbc-nav-divider" aria-hidden="true" />
-
-          <div className="tbc-project-switcher">
-            <label htmlFor="active-project-select" className="tbc-switcher-label">
-              Proyek aktif
-            </label>
-            <select
-              id="active-project-select"
-              className="tbc-switcher-select"
-              disabled={mappedProjects.length === 0}
-              value={activeProject?.id ?? ''}
-              onChange={(e) => handleSelectProject(e.target.value)}
-            >
-              {mappedProjects.length === 0 ? (
-                <option value="">Belum ada proyek</option>
-              ) : (
-                mappedProjects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    #{p.id} · {p.title}
-                  </option>
-                ))
-              )}
-            </select>
-          </div>
-
-          {PROJECT_NAV.map(renderNavButton)}
+          {SECONDARY_NAV.map(renderNavButton)}
         </nav>
 
-        <div className="tbc-mobile-meta">
-          <Link to="/" className="font-bold text-[#0b5b98]">Beranda</Link>
-          <Link to="/login" className="font-bold text-[#0b5b98]">Akun</Link>
-          <button type="button" className="font-bold text-[#475569]" onClick={handleRefreshAll}>
-            Muat ulang
-          </button>
-        </div>
-
         <div className="tbc-rail-footer">
-          <Link to="/" className="tbc-rail-link" title={!sidebarOpen ? 'Kembali ke beranda' : undefined}>
+          <Link to="/" className="tbc-rail-link">
             <Home size={17} strokeWidth={1.9} className="tbc-nav-icon" aria-hidden="true" />
             <span className="tbc-nav-text">Kembali ke beranda</span>
           </Link>
-          <Link to="/login" className="tbc-rail-link" title={!sidebarOpen ? 'Halaman akun' : undefined}>
+          <Link to="/login" className="tbc-rail-link">
             <UserCircle2 size={17} strokeWidth={1.9} className="tbc-nav-icon" aria-hidden="true" />
             <span className="tbc-nav-text">Halaman akun</span>
           </Link>
-          <button type="button" className="tbc-rail-link" title={!sidebarOpen ? 'Muat ulang data' : undefined} onClick={handleRefreshAll}>
-            <RefreshCw size={17} strokeWidth={1.9} className="tbc-nav-icon" aria-hidden="true" />
-            <span className="tbc-nav-text">Muat ulang data</span>
-          </button>
-          {account && (
-            <button
-              type="button"
-              className="tbc-rail-link"
-              title={!sidebarOpen ? `Keluar (${account.name})` : undefined}
-              onClick={() => accountAction.mutate({ type: 'logout' })}
-            >
-              <LogOut size={17} strokeWidth={1.9} className="tbc-nav-icon" aria-hidden="true" />
-              <span className="tbc-nav-text">Keluar ({account.name})</span>
-            </button>
-          )}
         </div>
       </aside>
 
       <div className="tbc-main">
         <header className="tbc-topbar">
           <div className="tbc-topbar-title">
-            <h1>{currentNav.label}</h1>
+            <h1>{activeTab === 'daftar' ? `Halo, ${firstName}` : currentNav.label}</h1>
             <p>
-              {isProjectScopedTab && activeProject
-                ? `#${activeProject.id} · ${activeProject.title} (${activeProject.freelancerLabel})`
-                : currentNav.subtitle}
+              {activeTab === 'daftar'
+                ? 'Selamat datang di trustbridge. Kelola proyek, pantau milestone, dan tinjau kesepakatan Anda.'
+                : isProjectScopedTab && activeProject
+                  ? `#${activeProject.id} · ${activeProject.title} (${activeProject.freelancerLabel})`
+                  : currentNav.subtitle}
             </p>
           </div>
-          {isProjectScopedTab && activeProject && (
-            <div className="tbc-metrics" aria-label="Ringkasan nilai proyek">
-              <div className="tbc-metric-chip">
-                <span className="tbc-metric-icon" aria-hidden="true">
-                  <FileCheck2 size={15} strokeWidth={2.2} />
-                </span>
-                <div className="tbc-metric-copy">
-                  <span className="tbc-metric-label">Kesepakatan {activeProject.agreementVersion}</span>
-                  <strong>{formatRupiah(totalApprovedValue)}</strong>
+
+          <div className="tbc-topbar-right">
+            {isProjectScopedTab && activeProject ? (
+              <div className="tbc-metrics" aria-label="Ringkasan nilai proyek">
+                <div className="tbc-metric-chip">
+                  <span className="tbc-metric-icon" aria-hidden="true">
+                    <FileCheck2 size={15} strokeWidth={2.2} />
+                  </span>
+                  <div className="tbc-metric-copy">
+                    <span className="tbc-metric-label">Kesepakatan {activeProject.agreementVersion}</span>
+                    <strong>{formatRupiah(totalApprovedValue)}</strong>
+                  </div>
+                </div>
+                <div className="tbc-metric-chip">
+                  <span className="tbc-metric-icon" aria-hidden="true">
+                    <RotateCcw size={15} strokeWidth={2.2} />
+                  </span>
+                  <div className="tbc-metric-copy">
+                    <span className="tbc-metric-label">Sisa revisi</span>
+                    <strong>{remainingRevisions}/{activeProject.revisionQuota}</strong>
+                  </div>
                 </div>
               </div>
-              <div className="tbc-metric-chip">
-                <span className="tbc-metric-icon" aria-hidden="true">
-                  <RotateCcw size={15} strokeWidth={2.2} />
-                </span>
-                <div className="tbc-metric-copy">
-                  <span className="tbc-metric-label">Sisa revisi</span>
-                  <strong>{remainingRevisions}/{activeProject.revisionQuota}</strong>
-                </div>
-              </div>
-            </div>
-          )}
+            ) : (
+              <label className="tbc-search-box" aria-label="Cari proyek atau freelancer">
+                <Search size={16} strokeWidth={2} aria-hidden="true" />
+                <input
+                  type="search"
+                  placeholder="Cari freelancer, kode, atau proyek..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value)
+                    if (activeTab !== 'daftar') setActiveTab('daftar')
+                  }}
+                />
+              </label>
+            )}
+
+            <button
+              type="button"
+              className="tbc-icon-btn"
+              aria-label={`Notifikasi (${totalNotifications} perlu ditinjau)`}
+              onClick={() => setActiveTab(pendingOfferCount > 0 ? 'penawaran' : 'proyek')}
+            >
+              <Bell size={18} strokeWidth={2} aria-hidden="true" />
+              {totalNotifications > 0 && <span className="tbc-bell-dot" aria-hidden="true" />}
+            </button>
+
+            <button
+              type="button"
+              className="tbc-user-chip"
+              onClick={() => setActiveTab('profil')}
+              aria-label="Buka profil saya"
+            >
+              <span className="tbc-user-avatar" aria-hidden="true">
+                {effectiveProfile.avatarUrl ? (
+                  <img src={effectiveProfile.avatarUrl} alt="" />
+                ) : (
+                  initials || 'P'
+                )}
+              </span>
+              <span className="tbc-user-name">{firstName}</span>
+            </button>
+          </div>
         </header>
 
         <main className="tbc-content">
@@ -700,71 +797,97 @@ export default function CustomerPage() {
             <ProjectsListTab
               projects={mappedProjects}
               activeProjectId={activeProject?.id ?? ''}
+              searchQuery={searchQuery}
               isLoading={projectsQuery.isPending}
               errorMessage={
                 projectsQuery.isError
                   ? projectsQuery.error instanceof Error
                     ? projectsQuery.error.message
-                    : 'Gagal memuat daftar proyek.'
+                    : 'Gagal memuat proyek dari server.'
                   : null
               }
               onRetry={() => void projectsQuery.refetch()}
               onOpenProject={(id) => {
-                setSelectedProjectId(Number(id))
+                handleSelectProject(id)
                 setActiveTab('proyek')
               }}
+              onChatProject={(id) => {
+                handleSelectProject(id)
+                setActiveTab('chat')
+              }}
               onCreateNewClick={() => setActiveTab('buat')}
+              onFindCandidatesClick={() => setActiveTab('kandidat')}
+              onViewOffersClick={() => setActiveTab('penawaran')}
+            />
+          )}
+
+          {activeTab === 'penawaran' && (
+            <OffersInboxTab
+              project={fallbackProject}
+              projects={mappedProjects}
+              onSelectProject={handleSelectProject}
+              onToggleInvite={handleToggleInviteById}
+              onOpenChat={() => setActiveTab('chat')}
+              onManageProject={() => setActiveTab('proyek')}
             />
           )}
 
           {activeTab === 'chat' && (
-            activeProject ? (
-              <ChatOfferTab
-                key={activeProject.id}
-                project={activeProject}
-                rawOfferStatus={activeApiProject?.offer_status}
-                offerBusy={offerBusy}
-                onSelectProjectId={(id) => setSelectedProjectId(id)}
-                onSendMessage={() => undefined}
-                onToggleOfferItem={handleToggleOfferItem}
-                onApproveOffer={handleApproveOffer}
-                onRejectOffer={handleRejectOffer}
-                onOpenPdfPreview={() => setPdfOpen(true)}
-              />
-            ) : (
-              renderNoActiveProjectCard('Chat & Penawaran')
-            )
+            <ChatOfferTab
+              project={fallbackProject}
+              projects={mappedProjects}
+              readCounts={readCounts}
+              rawOfferStatus={activeApiProject?.offer_status}
+              offerBusy={offerBusy}
+              onMarkThreadRead={markThreadRead}
+              onSelectProject={handleSelectProject}
+              onSelectProjectId={(id) => setSelectedProjectId(id)}
+              onOpenDetail={() => setActiveTab('proyek')}
+              onSendMessage={() => {}}
+              onToggleOfferItem={handleToggleOfferItem}
+              onApproveOffer={handleApproveOffer}
+              onRejectOffer={handleRejectOffer}
+              onOpenPdfPreview={() => setPdfOpen(true)}
+            />
           )}
 
           {activeTab === 'proyek' && (
-            activeProject ? (
-              <>
-              {activeApiProject && account && <AgreementPanel projectId={activeApiProject.id} userId={account.id} milestones={activeApiProject.milestones} />}
+            <>
               <ProjectApprovalTab
-                key={activeProject.id}
-                project={activeProject}
+                key={fallbackProject.id}
+                project={fallbackProject}
+                projects={mappedProjects}
+                rawScope={activeApiProject?.scope}
+                rawDeadline={activeApiProject?.deadline}
                 busyMilestoneId={busyMilestoneId}
+                crudBusy={
+                  updateAgreementMut.isPending ||
+                  createMilestoneMut.isPending ||
+                  updateMilestoneMut.isPending ||
+                  deleteMilestoneMut.isPending
+                }
+                onSelectProject={handleSelectProject}
                 onFundMilestone={handleFundMilestone}
                 onApproveMilestone={handleApproveMilestone}
                 onRequestRevision={handleRequestRevision}
                 onRaiseDispute={handleRaiseDispute}
+                onUpdateAgreement={activeApiProjectId ? handleUpdateAgreement : undefined}
+                onCreateMilestone={activeApiProjectId ? handleCreateMilestone : undefined}
+                onUpdateMilestone={activeApiProjectId ? handleUpdateMilestone : undefined}
+                onDeleteMilestone={activeApiProjectId ? handleDeleteMilestone : undefined}
               />
-              </>
-            ) : (
-              renderNoActiveProjectCard('Milestone & Persetujuan')
-            )
+              {activeApiProject && account && (
+                <AgreementPanel
+                  projectId={activeApiProject.id}
+                  userId={account.id}
+                  milestones={activeApiProject.milestones}
+                />
+              )}
+            </>
           )}
 
-          {activeTab === 'pengamat' && (
-            activeProject ? (
-              <ObserverPageTab
-                key={activeProject.id}
-                project={activeProject}
-                onAskObserver={handleAskObserver}
-              />
-            ) : (
-              renderNoActiveProjectCard('Pengamat Klien')
-            )
+          {activeTab === 'pengamat' && activeProject && (
+            <ObserverPageTab key={activeProject.id} project={activeProject} onAskObserver={handleAskObserver} />
           )}
 
           {activeTab === 'kandidat' && (
@@ -777,28 +900,167 @@ export default function CustomerPage() {
                 freelancersQuery.isError
                   ? freelancersQuery.error instanceof Error
                     ? freelancersQuery.error.message
-                    : 'Gagal memuat daftar freelancer.'
+                    : 'Gagal memuat direktori freelancer.'
                   : null
               }
               busyUserId={busyUserId}
               onRetry={() => void freelancersQuery.refetch()}
               onFilterChange={setCandidateFilters}
               onToggleInvite={handleToggleInvite}
+              onOpenChat={() => setActiveTab('chat')}
             />
           )}
 
           {activeTab === 'buat' && (
-            <NewProjectTab
-              isSubmitting={createProjectMut.isPending}
-              onCreateDraftProject={handleCreateDraftProject}
-            />
+            <NewProjectTab onCreateDraftProject={handleCreateDraftProject} />
           )}
 
           {activeTab === 'profil' && (
             <CustomerProfileTab
-              project={profileFallbackProject}
+              project={fallbackProject}
+              projects={mappedProjects}
               onSaveProfile={setSavedProfile}
             />
+          )}
+
+          {activeTab === 'pembayaran' && (
+            <section className="tbc-surface">
+              <div className="tbc-surface-head">
+                <div>
+                  <h2>Pembayaran (#{fallbackProject.id})</h2>
+                  <p>Catatan dana simulasi per milestone pada proyek {fallbackProject.title}.</p>
+                </div>
+                <button
+                  type="button"
+                  className="tbc-btn tbc-btn-secondary tbc-btn-sm"
+                  onClick={() => setActiveTab('proyek')}
+                >
+                  Buka Milestone & Persetujuan
+                </button>
+              </div>
+              <div className="tbc-surface-pad overflow-x-auto">
+                <table className="tbc-table">
+                  <thead>
+                    <tr>
+                      <th>Milestone</th>
+                      <th>Tenggat</th>
+                      <th>Status</th>
+                      <th>Nominal (simulasi)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {fallbackProject.milestones.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="text-[#475569]">Belum ada milestone pada proyek ini.</td>
+                      </tr>
+                    ) : (
+                      fallbackProject.milestones.map((m) => (
+                        <tr key={m.id}>
+                          <td><strong>{m.title}</strong></td>
+                          <td>{m.dueDate}</td>
+                          <td>
+                            <span className={m.status === 'Disetujui' ? 'tbc-status tbc-status-ok' : m.status === 'Sengketa terbuka' ? 'tbc-status tbc-status-danger' : 'tbc-status tbc-status-info'}>
+                              {m.status}
+                            </span>
+                          </td>
+                          <td><strong>{formatRupiah(m.amount)}</strong></td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {activeTab === 'favorit' && (
+            <section className="tbc-surface">
+              <div className="tbc-surface-head">
+                <div>
+                  <h2>Favorit Freelancer</h2>
+                  <p>Freelancer yang sudah Anda undang dari halaman Cari Freelancer.</p>
+                </div>
+                <button type="button" className="tbc-btn tbc-btn-primary tbc-btn-sm" onClick={() => setActiveTab('kandidat')}>
+                  Cari Freelancer
+                </button>
+              </div>
+              <div className="tbc-surface-pad">
+                {mappedCandidates.filter((c) => c.invited).length === 0 ? (
+                  <p className="m-0 text-[13px] text-[#475569]">
+                    Belum ada freelancer yang disimpan atau diundang.
+                  </p>
+                ) : (
+                  <div className="tbc-projects-list">
+                    {mappedCandidates
+                      .filter((c) => c.invited)
+                      .map((c) => (
+                        <div key={c.id} className="tbc-proj-card">
+                          <span className="tbc-proj-glyph" aria-hidden="true">
+                            <Heart size={18} strokeWidth={2} />
+                          </span>
+                          <div className="tbc-proj-info">
+                            <h3>{c.displayName}</h3>
+                            <p className="tbc-proj-meta">{c.roleTitle} · {c.experience}</p>
+                          </div>
+                          <span className="tbc-status tbc-status-ok">{c.availability}</span>
+                          <button
+                            type="button"
+                            className="tbc-btn tbc-btn-secondary tbc-btn-sm"
+                            onClick={() => handleToggleInviteById(c.id)}
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
+          {activeTab === 'ulasan' && (
+            <section className="tbc-surface">
+              <div className="tbc-surface-head">
+                <div>
+                  <h2>Ulasan & Rating</h2>
+                  <p>Ulasan hanya dapat diberikan setelah seluruh milestone proyek selesai.</p>
+                </div>
+              </div>
+              <div className="tbc-surface-pad">
+                {mappedProjects.filter((p) => p.milestones.length > 0 && p.milestones.every((m) => m.status === 'Disetujui')).length === 0 ? (
+                  <p className="m-0 text-[13px] text-[#475569]">
+                    Belum ada proyek yang selesai untuk diberi ulasan.
+                  </p>
+                ) : (
+                  <div className="tbc-projects-list">
+                    {mappedProjects
+                      .filter((p) => p.milestones.length > 0 && p.milestones.every((m) => m.status === 'Disetujui'))
+                      .map((p) => (
+                        <div key={p.id} className="tbc-proj-card">
+                          <span className="tbc-proj-glyph is-violet" aria-hidden="true">
+                            <Star size={18} strokeWidth={2} />
+                          </span>
+                          <div className="tbc-proj-info">
+                            <h3>{p.title}</h3>
+                            <p className="tbc-proj-meta">#{p.id} · {p.freelancerLabel}</p>
+                          </div>
+                          <span className="tbc-status tbc-status-ok">Selesai</span>
+                          <button
+                            type="button"
+                            className="tbc-btn tbc-btn-secondary tbc-btn-sm"
+                            onClick={() => {
+                              handleSelectProject(p.id)
+                              setActiveTab('proyek')
+                            }}
+                          >
+                            Lihat proyek
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </section>
           )}
         </main>
       </div>
@@ -819,7 +1081,7 @@ export default function CustomerPage() {
                 Pemberitahuan pembacaan chat
               </h2>
               <p className="mt-2 m-0 text-[13.5px] leading-relaxed text-[#334155]">
-                Setelah kedua pihak setuju, Anda atau freelancer dapat memilih pesan pelanggan untuk dianalisis Gemini bersama data kesepakatan, revisi, dan tarif. Agen tidak dapat menyetujui hasil atau melepas dana. Keputusan tetap milik Anda.
+                Chat dalam aplikasi dibaca agen AI untuk memeriksa kesepakatan dan menandai kata ambigu. Agen tidak dapat menyetujui hasil atau melepas dana. Keputusan tetap milik Anda.
               </p>
             </div>
             <div className="flex justify-end">
@@ -832,7 +1094,10 @@ export default function CustomerPage() {
       )}
 
       {pdfOpen && activeApiProject && (
-        <ProjectPdfModal project={activeApiProject} onClose={() => setPdfOpen(false)} />
+        <ProjectPdfModal
+          project={activeApiProject}
+          onClose={() => setPdfOpen(false)}
+        />
       )}
     </div>
   )
